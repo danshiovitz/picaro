@@ -15,7 +15,9 @@ import type {
   Condition,
   Item,
   Token,
+  Region,
   PlayerEntity,
+  Entity,
   Selection,
   AvailableSpecialAction,
   SpecialAction,
@@ -42,6 +44,7 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 type Point = { x: number; y: number };
+type PanelTab = "character" | "activity" | "encyclopedia";
 
 function withPlayerParam(path: string) {
   const hashIndex = path.indexOf("#");
@@ -512,19 +515,50 @@ function render(
   );
   const itemNameCache = new Map<string, string>();
   for (const item of player.inventory) itemNameCache.set(item.id, item.name);
-  app.innerHTML = `<div class="layout"><main><section class="top-strip"><div class="bar"><button id="minus">-</button><span id="z"></span><button id="plus">+</button><label class="map-toggle"><input type="checkbox" id="show-region-borders"/> show region borders</label><button id="fit">Fit</button><button id="snap">Snap</button></div></section><div class="map-shell"><div class="map-pane"><div id="map-scroll"><div id="map"></div><section class="tableau">${tableauData.encounters.map((encounter) => renderEncounterCard(encounter, player.skills)).join("")}</section></div></div></div><section class="character-panel"><section class="character-summary"><h2>Character</h2><div id="character-stats"></div></section><section class="action-section"><div class="action-buttons-row"><button id="travel" class="action-button" type="button"><img src="/images/actions/boots.svg" alt=""/><span>Travel</span></button><button id="camp" class="action-button" type="button"><img src="/images/actions/campfire.svg" alt=""/><span>Camp</span></button><button id="scout" class="action-button" type="button"><img src="/images/actions/telescope.svg" alt=""/><span>Scout</span></button></div><div id="special-actions" class="special-actions"></div></section></section></main><aside class="right-panel"><section class="activity-panel"><h2 id="activity-panel-title" hidden></h2><div id="activity-panel-content"></div></section></aside><footer><b>Log</b><p>Bogus bottom panel: marching orders, dice results, chat, and event feed will appear here.</p></footer></div><div id="tip"></div><div id="entity-popup" class="entity-popup" hidden><div class="entity-popup-backdrop" data-entity-popup-close></div><article class="play-card entity-popup-card"><button id="entity-popup-close" class="entity-popup-close" type="button" aria-label="Close">×</button><div id="entity-popup-content" class="entity-popup-content"></div></article></div>`;
+
+  function nameListHtml(items: { id: string; name: string }[]) {
+    return items.length
+      ? `<ul class="encyclopedia-list">${items
+          .map(
+            (item) =>
+              `<li><a href="#" class="encyclopedia-link" data-encyclopedia-entity-id="${esc(item.id)}">${esc(item.name)}</a></li>`,
+          )
+          .join("")}</ul>`
+      : `<p class="encyclopedia-empty">None</p>`;
+  }
+
+  function renderCollapsibleEncyclopediaSection(
+    key: keyof typeof collapsedEncyclopediaSections,
+    title: string,
+    body: string,
+  ) {
+    const collapsed = collapsedEncyclopediaSections[key];
+    return `<section class="summary-section ${collapsed ? "collapsed" : "expanded"}" data-encyclopedia-section="${esc(key)}"><div class="summary-section-header"><span>${esc(title)}</span><button class="summary-toggle" type="button" data-encyclopedia-toggle="${esc(key)}" aria-label="${collapsed ? "Expand" : "Collapse"} ${esc(title)}">${collapsed ? "+" : "−"}</button></div><div class="summary-section-body">${body}</div></section>`;
+  }
+
+  app.innerHTML = `<div class="layout"><main><section class="top-strip"><div class="bar"><button id="minus">-</button><span id="z"></span><button id="plus">+</button><label class="map-toggle"><input type="checkbox" id="show-region-borders"/> show region borders</label><button id="fit">Fit</button><button id="snap">Snap</button></div></section><div class="map-shell"><div class="map-pane"><div id="map-scroll"><div id="map"></div><section class="tableau">${tableauData.encounters.map((encounter) => renderEncounterCard(encounter, player.skills)).join("")}</section></div></div></div></main><aside class="right-panel"><nav class="panel-tabs" role="tablist" aria-label="Side panels"><button id="character-tab" class="panel-tab active" type="button" role="tab" aria-selected="true" data-panel-tab="character">Character</button><button id="activity-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="activity">Activity</button><button id="encyclopedia-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="encyclopedia">Encyclopedia</button></nav><div class="panel-tab-panels"><section id="character-panel" class="panel-tab-panel" data-panel-content="character"><section class="character-summary"><div id="character-stats"></div></section><section class="action-section"><div class="action-buttons-row"><button id="travel" class="action-button" type="button"><img src="/images/actions/boots.svg" alt=""/><span>Travel</span></button><button id="camp" class="action-button" type="button"><img src="/images/actions/campfire.svg" alt=""/><span>Camp</span></button><button id="scout" class="action-button" type="button"><img src="/images/actions/telescope.svg" alt=""/><span>Scout</span></button></div><div id="special-actions" class="special-actions"></div></section></section><section id="activity-panel" class="panel-tab-panel activity-panel" data-panel-content="activity" hidden><div id="activity-panel-content"><div class="activity-placeholder">No active activity.</div></div></section><section id="encyclopedia-panel" class="panel-tab-panel" data-panel-content="encyclopedia" hidden></section></div></aside><footer><b>Log</b><p>Bogus bottom panel: marching orders, dice results, chat, and event feed will appear here.</p></footer></div><div id="tip"></div><div id="entity-popup" class="entity-popup" hidden><div class="entity-popup-backdrop" data-entity-popup-close></div><article class="play-card entity-popup-card"><button id="entity-popup-close" class="entity-popup-close" type="button" aria-label="Close">×</button><div id="entity-popup-content" class="entity-popup-content"></div></article></div>`;
   const map = document.querySelector("#map") as HTMLElement;
   const mapScroll = document.querySelector("#map-scroll") as HTMLElement;
   const tip = document.querySelector("#tip") as HTMLElement;
   const stats = document.querySelector("#character-stats") as HTMLElement;
-  const activityPanelTitle = document.querySelector(
-    "#activity-panel-title",
+  const activityPanel = document.querySelector(
+    "#activity-panel",
   ) as HTMLElement;
   const activityPanelContent = document.querySelector(
     "#activity-panel-content",
   ) as HTMLElement;
+  const encyclopediaPanel = document.querySelector(
+    "#encyclopedia-panel",
+  ) as HTMLElement;
   const tableauEl = document.querySelector(".tableau") as HTMLElement;
   const zoomLabel = document.querySelector("#z") as HTMLElement | null;
+  const panelTabs = [
+    ...document.querySelectorAll<HTMLButtonElement>("[data-panel-tab]"),
+  ];
+  const panelContents = [
+    ...document.querySelectorAll<HTMLElement>("[data-panel-content]"),
+  ];
+  let activePanelTab: PanelTab = "character";
   const actionButtons = [
     ...document.querySelectorAll(".action-button"),
   ] as HTMLButtonElement[];
@@ -560,6 +594,16 @@ function render(
   let ongoingTravel: OngoingTravelData | null = null;
   let activeSelection: Selection | null = null;
   let activityBlocksControls = false;
+  let encyclopediaSelectedEntityId: string | null = null;
+  const collapsedEncyclopediaSections: Record<
+    "players" | "cities" | "regions" | "artifacts",
+    boolean
+  > = {
+    players: false,
+    cities: false,
+    regions: false,
+    artifacts: false,
+  };
 
   function isHexSelectionActive() {
     return Boolean(activeSelection?.hexSelection);
@@ -587,6 +631,26 @@ function render(
     { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity },
   );
 
+  function setActivePanelTab(tab: PanelTab) {
+    if (activePanelTab === tab) return;
+    activePanelTab = tab;
+    panelTabs.forEach((button) => {
+      const selected = button.dataset.panelTab === tab;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-selected", String(selected));
+    });
+    panelContents.forEach((panel) => {
+      panel.hidden = panel.dataset.panelContent !== tab;
+    });
+  }
+
+  panelTabs.forEach((button) => {
+    button.addEventListener("click", () => {
+      const tab = button.dataset.panelTab as PanelTab | undefined;
+      if (tab) setActivePanelTab(tab);
+    });
+  });
+
   function updateActionButtons() {
     const disabled = busy || activityBlocksControls;
     actionButtons.forEach((button) => (button.disabled = disabled));
@@ -601,25 +665,22 @@ function render(
       .forEach((button) => (button.disabled = disabled));
     renderSpecialActionList();
   }
-  function setActivityPanel(
-    title: string | null,
-    html: string,
-    blocksControls = false,
-  ) {
+  function setActivityPanel(html: string, blocksControls = false) {
+    setActivePanelTab("activity");
+    activityPanel.hidden = false;
     activityBlocksControls = blocksControls;
-    activityPanelTitle.hidden = !title;
-    activityPanelTitle.textContent = title ?? "";
-    activityPanelContent.innerHTML = html;
+    activityPanelContent.innerHTML =
+      html || `<div class="activity-placeholder">No active activity.</div>`;
     updateActionButtons();
   }
-  function setPlay(html: string, title: string, blocksControls = false) {
-    setActivityPanel(title, html, blocksControls);
+  function setPlay(html: string, blocksControls = false) {
+    setActivityPanel(html, blocksControls);
   }
   function clearPlay() {
     activeSelection = null;
     activityBlocksControls = false;
     updateMapCursor();
-    setActivityPanel(null, "");
+    setActivityPanel("");
   }
 
   function clearOngoingTravel() {
@@ -744,7 +805,7 @@ function render(
   function showSelection(selection: Selection) {
     activeEncounterId = null;
     activeSelection = selection;
-    setActivityPanel("Selection", renderSelectionCard(selection), true);
+    setActivityPanel(renderSelectionCard(selection), true);
     updateMapCursor();
     const errorEl = document.querySelector(
       ".selection-error",
@@ -988,7 +1049,6 @@ function render(
     const canAfford = canAffordEffects(player, action.cost ?? []);
     setPlay(
       `<article class="play-card special-action-card"><h3>${esc(action.name)}</h3><div class="play-card-body"><p>${esc(specialActionTitle(action, targetName))}</p><p class="special-action-cost">Cost: ${esc(formatEffects(action.cost ?? []))}</p></div></article><div class="special-action-controls"><button id="special-action-ok" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You can\'t afford to perform this action." aria-disabled="true"'}>Do Action</button><button id="special-action-cancel" class="card-ok" type="button">Cancel</button></div>`,
-      action.name,
       true,
     );
     document
@@ -1115,7 +1175,6 @@ function render(
     activeEncounterId = card.tableauId ?? card.id;
     syncTableau(tableauData);
     setActivityPanel(
-      "Encounter",
       `${renderEncounterSummary(card)}${renderActiveEncounterCard(card, player.skills)}${renderEncounterResults(card)}${encounterButtons(card)}`,
       true,
     );
@@ -1301,9 +1360,12 @@ function render(
       : `<p class="extra-fields-empty">None</p>`;
   }
 
-  function renderSummary() {
-    stats.innerHTML = `<div class="summary-basic"><div><dd>${esc(player.name)}</dd></div><div><dt>Location</dt><dd>${esc(player.location)}</dd></div><div><dt>Health</dt><dd>${player.curHealth}/${renderEntityValue(player.maxHealth)}</dd></div><div><dt>Luck</dt><dd>${player.curLuck}/${renderEntityValue(player.maxLuck)}</dd></div><div><dt>Speed</dt><dd>${renderEntityValue(player.speed)}</dd></div><div><dt>Gold</dt><dd>${player.gold}</dd></div><div><dt>Reputation</dt><dd>${player.reputation}</dd></div><div><dt>Turns</dt><dd>${player.turns}</dd></div></div>${renderSummarySection("resources", "Resources", `<label class="skills-filter"><input type="checkbox" id="hide-zero-resources"${hideZeroResources ? " checked" : ""}/> hide 0 resources</label>${renderResources(player.resources)}`)}${renderSummarySection("inventory", "Inventory", renderInventory(player.inventory))}${renderSummarySection("conditions", "Conditions", renderConditions(player.conditions))}${renderSummarySection("skills", "Skills", `<label class="skills-filter"><input type="checkbox" id="hide-zero-skills"${hideZeroSkills ? " checked" : ""}/> hide 0 skills</label>${renderSkills(player.skills, player.skill_xp)}`)}${renderSummarySection("extraFields", "Additional Fields", renderExtraFields(player))}`;
-    stats
+  function renderPlayerSummaryHtml(targetPlayer: PlayerEntity) {
+    return `<div class="summary-basic"><div><dd>${esc(targetPlayer.name)}</dd></div><div><dt>Location</dt><dd>${esc(targetPlayer.location)}</dd></div><div><dt>Health</dt><dd>${targetPlayer.curHealth}/${renderEntityValue(targetPlayer.maxHealth)}</dd></div><div><dt>Luck</dt><dd>${targetPlayer.curLuck}/${renderEntityValue(targetPlayer.maxLuck)}</dd></div><div><dt>Speed</dt><dd>${renderEntityValue(targetPlayer.speed)}</dd></div><div><dt>Gold</dt><dd>${targetPlayer.gold}</dd></div><div><dt>Reputation</dt><dd>${targetPlayer.reputation}</dd></div><div><dt>Turns</dt><dd>${targetPlayer.turns}</dd></div></div>${renderSummarySection("resources", "Resources", `<label class="skills-filter"><input type="checkbox" data-hide-zero-resources${hideZeroResources ? " checked" : ""}/> hide 0 resources</label>${renderResources(targetPlayer.resources)}`)}${renderSummarySection("inventory", "Inventory", renderInventory(targetPlayer.inventory))}${renderSummarySection("conditions", "Conditions", renderConditions(targetPlayer.conditions))}${renderSummarySection("skills", "Skills", `<label class="skills-filter"><input type="checkbox" data-hide-zero-skills${hideZeroSkills ? " checked" : ""}/> hide 0 skills</label>${renderSkills(targetPlayer.skills, targetPlayer.skill_xp)}`)}${renderSummarySection("extraFields", "Additional Fields", renderExtraFields(targetPlayer))}`;
+  }
+
+  function bindPlayerSummaryControls(root: HTMLElement, rerender: () => void) {
+    root
       .querySelectorAll<HTMLButtonElement>("[data-summary-toggle]")
       .forEach((button) => {
         button.addEventListener("click", () => {
@@ -1314,21 +1376,34 @@ function render(
             ...collapsedSummarySections,
             [key]: !collapsedSummarySections[key],
           };
-          renderSummary();
+          rerender();
         });
       });
-    stats
-      .querySelector("#hide-zero-resources")
+    root
+      .querySelector("[data-hide-zero-resources]")
       ?.addEventListener("change", (event) => {
         hideZeroResources = (event.target as HTMLInputElement).checked;
-        renderSummary();
+        rerender();
       });
-    stats
-      .querySelector("#hide-zero-skills")
+    root
+      .querySelector("[data-hide-zero-skills]")
       ?.addEventListener("change", (event) => {
         hideZeroSkills = (event.target as HTMLInputElement).checked;
-        renderSummary();
+        rerender();
       });
+  }
+
+  function renderPlayerSummary(
+    root: HTMLElement,
+    targetPlayer: PlayerEntity,
+    rerender: () => void,
+  ) {
+    root.innerHTML = renderPlayerSummaryHtml(targetPlayer);
+    bindPlayerSummaryControls(root, rerender);
+  }
+
+  function renderSummary() {
+    renderPlayerSummary(stats, player, renderSummary);
   }
 
   function formatSignedNumber(value: number) {
@@ -1343,6 +1418,183 @@ function render(
 
   function valueEquals(a: unknown, b: unknown) {
     return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  function entityDisplayName(entity: Entity) {
+    return getField(entity, "name") || entity.id;
+  }
+
+  function entityLocationLabel(entity: Entity) {
+    const location = (entity as { location?: string }).location;
+    if (entity.schemaId === "item") {
+      const heldBy = [...store.entities.values()].find(
+        (candidate) =>
+          candidate.schemaId === "player" &&
+          (candidate as unknown as PlayerEntity).inventory.some(
+            (item) => item.id === entity.id,
+          ),
+      ) as PlayerEntity | undefined;
+      const parts: string[] = [];
+      if (location) parts.push(`hex ${location}`);
+      if (heldBy) parts.push(`held by ${heldBy.name}`);
+      return parts.length ? parts.join(", ") : "Lost";
+    }
+    if (typeof location === "string" && location) {
+      const hex = store.hexes.get(location);
+      return hex ? hex.name : location;
+    }
+    return "Unknown";
+  }
+
+  function renderNearbyActionsForEntity(entityId: string, targetHex?: string) {
+    const actions = specialActions.filter(
+      (action) =>
+        action.type === RuleScope.NearbyEntity && action.entityId === entityId,
+    );
+    const targetName = store.entity(entityId)?.name ?? entityId;
+    return actions.length
+      ? `<div class="special-actions-list">${actions
+          .map((action) =>
+            renderSpecialActionButton(action, {
+              targetHex,
+              targetName,
+              entityId,
+            }),
+          )
+          .join(" ")}</div>`
+      : `<p class="activity-placeholder">None</p>`;
+  }
+
+  function renderItemDetailBody(entity: Item | Condition) {
+    const schemaId =
+      entity.schemaId ?? ("duration" in entity ? "condition" : "item");
+    const schemaFields = resolveSchemaFields(SCHEMAS, schemaId);
+    const bodyLines: string[] = [];
+    for (const [fieldName, field] of Object.entries(schemaFields)) {
+      if (fieldName === "name") continue;
+      const value = (entity as Record<string, unknown>)[fieldName];
+      if (value === undefined || valueEquals(value, field.defaultValue))
+        continue;
+      if (entity.schemaId === "item" && fieldName === "speed_boost") {
+        bodyLines.push(
+          `<p class="entity-popup-ability">Speed bonus: ${esc(formatSignedNumber(Number(value)))}</p>`,
+        );
+      } else if (entity.schemaId === "item" && fieldName === "is_artifact") {
+        continue;
+      } else if (entity.schemaId === "item" && fieldName === "use_function") {
+        bodyLines.push(
+          `<p class="entity-popup-ability">Use function: ${esc(value)}</p>`,
+        );
+      } else if (entity.schemaId === "condition" && fieldName === "duration") {
+        continue;
+      } else {
+        const label = fieldName
+          .split("_")
+          .join(" ")
+          .replace(/\b\w/g, (ch: string) => ch.toUpperCase());
+        bodyLines.push(
+          `<p class="entity-popup-ability">${esc(label)}: ${renderEntityValue(value)}</p>`,
+        );
+      }
+    }
+    return bodyLines.join("");
+  }
+
+  function renderEncyclopediaPanel() {
+    const playerEntities = [...store.entities.values()].filter(
+      (entity) => entity.schemaId === "player",
+    ) as unknown as PlayerEntity[];
+    playerEntities.sort((a, b) => a.name.localeCompare(b.name));
+    const cityEntities = [...store.entities.values()].filter(
+      (entity) => entity.schemaId === "city",
+    ) as unknown as Token[];
+    cityEntities.sort((a, b) => a.name.localeCompare(b.name));
+    const regionEntities = [...store.regions.values()] as Region[];
+    regionEntities.sort((a, b) => a.name.localeCompare(b.name));
+    const artifactEntities = [...store.entities.values()].filter(
+      (entity) =>
+        entity.schemaId === "item" && Boolean((entity as Item).is_artifact),
+    ) as unknown as Item[];
+    artifactEntities.sort((a, b) => a.name.localeCompare(b.name));
+
+    if (!encyclopediaSelectedEntityId) {
+      encyclopediaPanel.innerHTML = `<div class="encyclopedia-panel">${renderCollapsibleEncyclopediaSection("players", "Players", nameListHtml(playerEntities))}${renderCollapsibleEncyclopediaSection("cities", "Cities", nameListHtml(cityEntities))}${renderCollapsibleEncyclopediaSection("regions", "Regions", nameListHtml(regionEntities))}${renderCollapsibleEncyclopediaSection("artifacts", "Artifacts", nameListHtml(artifactEntities))}</div>`;
+    } else {
+      const entity =
+        store.entity(encyclopediaSelectedEntityId) ??
+        store.regions.get(encyclopediaSelectedEntityId);
+      if (!entity) {
+        encyclopediaSelectedEntityId = null;
+        renderEncyclopediaPanel();
+        return;
+      }
+      const title = entityDisplayName(entity);
+      let detailHtml = "";
+      if (entity.schemaId === "player") {
+        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><div class="encyclopedia-player-summary"></div></div>`;
+      } else if (entity.schemaId === "region") {
+        const region = entity as Region;
+        const hexes = [...store.hexes.values()]
+          .filter((hex) => hex.region_id === region.id)
+          .sort((a, b) => a.name.localeCompare(b.name));
+        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p><b>Base difficulty:</b> ${esc(region.base_difficulty)}</p><p><b>Hexes:</b></p><ul class="encyclopedia-list">${hexes.map((hex) => `<li>${esc(hex.name)}</li>`).join("") || "<li>None</li>"}</ul></div>`;
+      } else if (entity.schemaId === "item") {
+        const item = entity as Item;
+        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p><b>Location:</b> ${esc(entityLocationLabel(item))}</p>${renderItemDetailBody(item)}</div>`;
+      } else if (entity.schemaId === "city" || entity.schemaId === "token") {
+        const token = entity as Token;
+        const loc = entityLocationLabel(token);
+        const actionsHtml = renderNearbyActionsForEntity(
+          token.id,
+          token.location,
+        );
+        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p><b>Location:</b> ${esc(loc)}</p><p><b>Special actions:</b></p>${actionsHtml}</div>`;
+      } else {
+        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p>No encyclopedia entry available.</p></div>`;
+      }
+      encyclopediaPanel.innerHTML = detailHtml;
+      if (entity.schemaId === "player") {
+        const playerRoot = encyclopediaPanel.querySelector(
+          ".encyclopedia-player-summary",
+        ) as HTMLElement | null;
+        if (playerRoot)
+          renderPlayerSummary(
+            playerRoot,
+            entity as unknown as PlayerEntity,
+            renderEncyclopediaPanel,
+          );
+      }
+    }
+
+    encyclopediaPanel
+      .querySelectorAll<HTMLAnchorElement>("[data-encyclopedia-entity-id]")
+      .forEach((link) => {
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          encyclopediaSelectedEntityId =
+            link.dataset.encyclopediaEntityId ?? null;
+          renderEncyclopediaPanel();
+        });
+      });
+    encyclopediaPanel
+      .querySelector("[data-encyclopedia-back]")
+      ?.addEventListener("click", (event) => {
+        event.preventDefault();
+        encyclopediaSelectedEntityId = null;
+        renderEncyclopediaPanel();
+      });
+    encyclopediaPanel
+      .querySelectorAll<HTMLButtonElement>("[data-encyclopedia-toggle]")
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          const key = button.dataset.encyclopediaToggle as
+            keyof typeof collapsedEncyclopediaSections | undefined;
+          if (!key) return;
+          collapsedEncyclopediaSections[key] =
+            !collapsedEncyclopediaSections[key];
+          renderEncyclopediaPanel();
+        });
+      });
   }
 
   function showEntityPopup(entity: Item | Condition) {
@@ -1411,7 +1663,6 @@ function render(
     const title = "Error";
     setPlay(
       `<article class="play-card error-card"><h3>${esc(title)}</h3><div class="play-card-body"><p>${esc(message)}</p></div></article><button id="card-ok" class="card-ok" type="button">OK</button>`,
-      title,
       false,
     );
     document.querySelector("#card-ok")!.addEventListener("click", clearPlay);
@@ -1440,7 +1691,6 @@ function render(
         .join(
           "",
         )}</div></article><button id="card-ok" class="card-ok" type="button">OK</button>`,
-      title,
       true,
     );
 
@@ -1540,7 +1790,6 @@ function render(
     ]);
     setPlay(
       `${renderEncounterCard(card, player.skills)}<div class="encounter-controls"><button id="encounter-ok" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>OK</button><button id="encounter-cancel" class="card-ok" type="button">Cancel</button></div>`,
-      "Encounter",
       true,
     );
     document
@@ -1633,7 +1882,6 @@ function render(
     ]);
     setPlay(
       `<article class="play-card camp-card"><h3>Camp</h3><div class="play-card-body"><img src="/images/actions/campfire.svg" alt="Campfire" style="width:120px;height:120px;object-fit:contain"/></div></article><div class="travel-controls"><button id="camp-go" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>OK</button><button id="camp-cancel" class="card-ok" type="button">Cancel</button></div>`,
-      "Camp",
       true,
     );
     document
@@ -1649,7 +1897,6 @@ function render(
     ]);
     setPlay(
       `<article class="play-card camp-card"><h3>Scout</h3><div class="play-card-body"><img src="/images/actions/telescope.svg" alt="Telescope" style="width:120px;height:120px;object-fit:contain"/></div></article><div class="travel-controls"><button id="scout-go" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>OK</button><button id="scout-cancel" class="card-ok" type="button">Cancel</button></div>`,
-      "Scout",
       true,
     );
     document
@@ -1675,7 +1922,6 @@ function render(
     ]);
     setPlay(
       `<article class="play-card travel-card"><h3>Travel</h3><div class="play-card-body route-body"><p>${travelRouteHtml()}</p></div></article><div class="travel-controls"><button id="travel-go" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>Go</button><button id="travel-cancel" class="card-ok" type="button">Cancel</button></div>`,
-      "Travel",
       true,
     );
     document
@@ -2224,6 +2470,7 @@ function render(
     }
   });
   renderSummary();
+  renderEncyclopediaPanel();
   updateActionButtons();
   fitInitialZoom();
   draw();

@@ -19,7 +19,7 @@ body {
 .layout {
   height: 100%;
   display: grid;
-  grid-template-columns: 1fr 300px;
+  grid-template-columns: 1fr 580px;
   grid-template-rows: 1fr 150px;
   gap: 6px;
   padding: 6px;
@@ -37,11 +37,11 @@ main {
   position: relative;
   overflow: hidden;
   display: grid;
-  grid-template-columns: 1fr 280px;
+  grid-template-columns: 1fr;
   grid-template-rows: auto 1fr;
   grid-template-areas:
-    "top-strip character-panel"
-    "map-shell character-panel";
+    "top-strip"
+    "map-shell";
   gap: 0;
   min-width: 0;
 }
@@ -468,28 +468,139 @@ button {
   pointer-events: none;
 }
 
-.character-panel {
-  grid-area: character-panel;
-  width: 280px;
+.right-panel {
+  gap: 12px;
   display: flex;
   flex-direction: column;
-  background: #252b35;
-  border-left: 1px solid #596273;
-  overflow-y: auto;
   min-height: 0;
-  scrollbar-gutter: stable;
 }
 
-.right-panel {
+.panel-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.panel-tab {
+  flex: 1 1 0;
+  padding: 8px 10px;
+  border: 1px solid #596273;
+  border-radius: 8px 8px 0 0;
+  background: #2b323d;
+  color: #cdd5df;
+  font-weight: 800;
+}
+
+.panel-tab.active {
+  background: #323b48;
+  color: #f4ead7;
+  border-bottom-color: #323b48;
+}
+
+.panel-tab-panels {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.panel-tab-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+}
+
+.panel-tab-panel[hidden] {
+  display: none !important;
+}
+
+.activity-panel {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+  background: #2b323d;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 
-.activity-panel h2 {
+.activity-placeholder {
+  color: #cdd5df;
+  font-style: italic;
+}
+
+.encyclopedia-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.encyclopedia-section {
+  border: 1px solid #596273;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #202731;
+}
+
+.encyclopedia-section h3 {
   margin: 0;
-  min-height: 1.2em;
-  align-self: stretch;
-  font-size: 18px;
+  padding: 8px 10px;
+  background: #323b48;
   color: #f4ead7;
+  font-size: 16px;
+}
+
+.encyclopedia-section .encyclopedia-list,
+.encyclopedia-section .encyclopedia-empty {
+  margin: 0;
+  padding: 10px 12px 12px;
+}
+
+.encyclopedia-list {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.encyclopedia-link {
+  color: #9bc2ff;
+  text-decoration: underline;
+}
+
+.encyclopedia-empty {
+  color: #cdd5df;
+}
+
+.encyclopedia-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.encyclopedia-detail [data-encyclopedia-back] {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 10px;
+  margin: -16px -16px 0;
+  background: #2b323d;
+  color: #9bc2ff;
+  text-decoration: underline;
+}
+
+.encyclopedia-detail .encyclopedia-rule {
+  position: sticky;
+  top: 34px;
+  z-index: 1;
+}
+
+.encyclopedia-rule {
+  border: 0;
+  border-top: 1px solid #596273;
+  width: 100%;
+  margin: 0;
 }
 
 .encounter-panel h2 {
