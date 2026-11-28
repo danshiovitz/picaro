@@ -54,6 +54,11 @@ import {
   nearbyEntitiesForPlayer,
 } from "./data.js";
 import {
+  factionAct,
+  factionInitialize,
+  type FactionEntity,
+} from "./factions.js";
+import {
   instantiateEncounterTemplate,
   rollEncounterSkillChecks,
 } from "./encounter.js";
@@ -193,8 +198,10 @@ export function makeNotification(
     id: `notification-${randomUUID()}`,
     title,
     flavorText,
+    hidden: false,
     effects: [],
     implicitEffects: [],
+    dirtyEntityIds: [],
   };
 }
 
@@ -362,6 +369,7 @@ function activeEncounterFor(
     skillSource: [...card.skillSource],
     currentSkillChecks: skillChecks,
     implicitEffects: [],
+    dirtyEntityIds: [],
   };
 }
 
@@ -684,6 +692,8 @@ function canAfford(player: PlayerEntity, cost: Effect[]) {
       case EffectType.RefreshTableau:
       case EffectType.ControlledTeleport:
       case EffectType.Teleport:
+      case EffectType.CreateFaction:
+      case EffectType.MoveFaction:
         return true;
     }
   }
@@ -702,7 +712,9 @@ export function applyEffects(
   implicitEffects: Effect[] = [],
   phaseMod: number = 0,
 ) {
+  const state = getApiState();
   const frontQueue: PendingActivity[] = [];
+  const dirtyEntityIds = new Set<string>();
   for (const effect of effects.concat(implicitEffects)) {
     switch (effect.type) {
       case EffectType.FreeXp:
@@ -764,15 +776,22 @@ export function applyEffects(
         break;
       case EffectType.RemoveItems:
         removeItems(player, effect.itemIds);
+        for (const itemId of effect.itemIds) dirtyEntityIds.add(itemId);
         break;
       case EffectType.GainRandomItem: {
         const item = gainRandomItem(player, effect.quality);
-        if (item) effect.itemId = item.id;
+        if (item) {
+          effect.itemId = item.id;
+          dirtyEntityIds.add(item.id);
+        }
         break;
       }
       case EffectType.RemoveRandomItem: {
         const item = removeRandomItem(player);
-        if (item) effect.itemId = item.id;
+        if (item) {
+          effect.itemId = item.id;
+          dirtyEntityIds.add(item.id);
+        }
         break;
       }
       case EffectType.AddTableauCard: {
@@ -795,16 +814,68 @@ export function applyEffects(
         fillTableau(tableau, encounterTemplates, player, qmOverrides);
         break;
       }
+      case EffectType.CreateFaction: {
+        const faction = createEntity<FactionEntity>("faction", {
+          name: effect.name,
+          strategy: effect.strategy,
+          level: effect.level,
+        });
+        state.entities.add(faction);
+        factionInitialize(faction);
+        effect.factionId = faction.id;
+        dirtyEntityIds.add(faction.id);
+        break;
+      }
+      case EffectType.MoveFaction: {
+        let factionId = effect.factionId;
+        if (factionId === "any") {
+          const factions = state.entities.getBySchema<FactionEntity>("faction");
+          if (factions.length === 0)
+            throw new RulesViolation("No factions available");
+          factionId = getRng().pick(factions).id;
+          effect.factionId = factionId;
+        }
+        const faction = state.entities.getById<FactionEntity>(factionId);
+        if (!faction) throw new RulesViolation("Faction not found");
+        factionAct(faction);
+        dirtyEntityIds.add(factionId);
+        break;
+      }
     }
   }
 
   if (maybeNotif && (effects.length > 0 || implicitEffects.length > 0)) {
     maybeNotif.effects = effects;
-    maybeNotif.implicitEffects = implicitEffects;
     frontQueue.unshift({
       type: "notification",
       notification: maybeNotif,
     });
+  }
+
+  if (implicitEffects.length > 0 || dirtyEntityIds.size > 0) {
+    const dirtyIds = [...dirtyEntityIds];
+    if (frontQueue.length === 0) {
+      let noopNotif = makeNotification("noop");
+      noopNotif.hidden = true;
+      noopNotif.implicitEffects = implicitEffects;
+      noopNotif.dirtyEntityIds = dirtyIds;
+      queueActivity(
+        player,
+        { type: "notification", notification: noopNotif },
+        phaseMod,
+      );
+    } else if (frontQueue[0].type === "notification") {
+      frontQueue[0].notification.implicitEffects = implicitEffects;
+      frontQueue[0].notification.dirtyEntityIds = dirtyIds;
+    } else if (frontQueue[0].type === "selection") {
+      frontQueue[0].selection.implicitEffects = implicitEffects;
+      frontQueue[0].selection.dirtyEntityIds = dirtyIds;
+    } else if (frontQueue[0].type === "encounter") {
+      frontQueue[0].encounter.implicitEffects = implicitEffects;
+      frontQueue[0].encounter.dirtyEntityIds = dirtyIds;
+    } else {
+      console.error("Unexpected type");
+    }
   }
 
   for (const aty of frontQueue) {
@@ -917,11 +988,12 @@ export function travelContinueSelectionCallback(
     throw new RulesViolation("You can't continue since you've moved.");
   applyEffects(
     player,
-    [{ type: EffectType.Teleport, radius: 0, centerHex: data.destination }],
+    [],
     makeNotification(
       "Continue Travel",
       "You complete your travel uneventfully.",
     ),
+    [{ type: EffectType.Teleport, radius: 0, centerHex: data.destination }],
   );
   queueEndTurn(player);
 }
@@ -951,6 +1023,7 @@ function controlledTeleportSelection(
     callback: "selection-controlled-teleport",
     callbackData: { radius },
     implicitEffects: [],
+    dirtyEntityIds: [],
   };
   return selection;
 }
@@ -971,6 +1044,7 @@ function freeXpSelection(amount: number): Selection {
     callback: "selection-free-xp",
     callbackData: { amount },
     implicitEffects: [],
+    dirtyEntityIds: [],
   };
   return selection;
 }
@@ -1000,6 +1074,7 @@ function travelContinueSelection(
       encounterHexName: currentHex,
     },
     implicitEffects: [],
+    dirtyEntityIds: [],
   };
   return selection;
 }
@@ -1476,7 +1551,7 @@ export function runEncounter(
   const active = activeEncounterFor(player, encounter);
   active.implicitEffects = cost;
   // apply the cost here
-  applyEffects(player, active.implicitEffects, undefined);
+  applyEffects(player, [], undefined, active.implicitEffects);
   queueActivity(
     player,
     {

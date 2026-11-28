@@ -14,6 +14,9 @@ import type {
   GameData as CommonGameData,
   Hex as CommonHex,
   Item as CommonItem,
+  Faction as CommonFaction,
+  FactionAgent as CommonFactionAgent,
+  FactionLocation as CommonFactionLocation,
   AnnotatedValue as CommonAnnotatedValue,
   PlayerEntity as CommonPlayerEntity,
   PlayerEntityDto as CommonPlayerEntityDto,
@@ -41,6 +44,9 @@ export type Terrain = CommonTerrain;
 export type Region = CommonRegion;
 export type Claim = CommonClaim;
 export type Token = CommonToken;
+export type Faction = CommonFaction;
+export type FactionAgent = CommonFactionAgent;
+export type FactionLocation = CommonFactionLocation;
 export type Item = CommonItem;
 export type ItemEntity = CommonItem;
 export type Condition = CommonCondition;

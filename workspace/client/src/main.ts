@@ -10,6 +10,9 @@ import type {
   ActiveEncounter,
   Effect,
   EncounterSkillCheck,
+  Faction,
+  FactionAgent,
+  FactionLocation,
   GameData,
   Hex,
   Condition,
@@ -25,6 +28,7 @@ import type {
   TableauData,
 } from "./types";
 import { hexDistance } from "@common/hexmap.js";
+import { schemaExtends } from "@common/schemas.js";
 
 const API = import.meta.env.VITE_API_URL ?? "";
 const url = new URL(window.location.href);
@@ -122,6 +126,11 @@ function esc(value: unknown) {
     /[&<>"]/g,
     (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!,
   );
+}
+
+function capitalize(str: string): string {
+  const [first, ...rest] = [...str];
+  return first ? first.toUpperCase() + rest.join("") : "";
 }
 
 function isAnnotatedValue(value: unknown): value is AnnotatedValue {
@@ -228,6 +237,9 @@ function effectLabel(effect: Effect) {
     return `Remove a random item`;
   if (effect.type === EffectType.AddTableauCard) return "Add a tableau card";
   if (effect.type === EffectType.RefreshTableau) return "Refresh the tableau";
+  if (effect.type === EffectType.CreateFaction)
+    return `Create faction: ${effect.name}`;
+  if (effect.type === EffectType.MoveFaction) return "Advance a faction";
   return labelForType(effect.type);
 }
 
@@ -241,7 +253,9 @@ function formatEffects(effects: Effect[]) {
           effect.type === EffectType.RemoveRandomItem ||
           effect.type === EffectType.GainRandomItem ||
           effect.type === EffectType.AddTableauCard ||
-          effect.type === EffectType.RefreshTableau
+          effect.type === EffectType.RefreshTableau ||
+          effect.type === EffectType.CreateFaction ||
+          effect.type === EffectType.MoveFaction
             ? effectLabel(effect)
             : `${effect.annotatedValue?.finalValue ?? effect.amount} ${effectLabel(effect)}`,
         )
@@ -277,6 +291,9 @@ function canAffordEffects(player: PlayerEntity, effects: Effect[]) {
         );
         return effect.itemIds.every((itemId) => inventoryIds.has(itemId));
       }
+      case EffectType.CreateFaction:
+      case EffectType.MoveFaction:
+        return true;
       case EffectType.RemoveRandomItem:
         return player.inventory.length > 0;
       case EffectType.AddTableauCard:
@@ -340,38 +357,6 @@ function renderEncounterPips(difficulty: number, qualityMod = 0) {
       () => `<span class="encounter-pip" aria-hidden="true"></span>`,
     ),
   ].join("");
-}
-
-function renderEncounterCard(
-  card: EncounterCard,
-  skills: Record<string, number | AnnotatedValue> | undefined,
-) {
-  const circles = renderEncounterPips(card.difficulty, card.qualityMod ?? 0);
-  const activeClass =
-    card.id === activeEncounterId ? " active-tableau-encounter" : "";
-  const elementSuffix = card.element ? ` (${card.element[0]})` : "";
-  return `<article class="play-card encounter-card tableau-encounter${activeClass}" data-encounter-id="${esc(card.id)}">
-  <div class="encounter-header">
-   <div class="encounter-title-row">
-    <span class="encounter-title">${esc(card.title + elementSuffix)}</span>
-   </div>
-   <div class="encounter-meta-row">
-    <span class="encounter-location">${esc(card.location)}</span>
-    <span class="encounter-ranks">${circles}</span>
-   </div>
-  </div>
-  <div class="play-card-body encounter-body">
-   <p>${esc(outcomeLine(card.rewards, card.criticalRewards, card.penalties))}</p>
-   <div class="encounter-spacer"></div>
-   ${card.skillChecks
-     .slice(0, 1)
-     .map(
-       (check) =>
-         `<p class="encounter-check">${skillLine(check, skills, false)}</p>`,
-     )
-     .join("")}
-  </div>
- </article>`;
 }
 
 function renderActiveEncounterCard(
@@ -536,7 +521,7 @@ function render(
     return `<section class="summary-section ${collapsed ? "collapsed" : "expanded"}" data-encyclopedia-section="${esc(key)}"><div class="summary-section-header"><span>${esc(title)}</span><button class="summary-toggle" type="button" data-encyclopedia-toggle="${esc(key)}" aria-label="${collapsed ? "Expand" : "Collapse"} ${esc(title)}">${collapsed ? "+" : "−"}</button></div><div class="summary-section-body">${body}</div></section>`;
   }
 
-  app.innerHTML = `<div class="layout"><main><section class="top-strip"><div class="bar"><button id="minus">-</button><span id="z"></span><button id="plus">+</button><label class="map-toggle"><input type="checkbox" id="show-region-borders"/> show region borders</label><button id="fit">Fit</button><button id="snap">Snap</button></div></section><div class="map-shell"><div class="map-pane"><div id="map-scroll"><div id="map"></div><section class="tableau">${tableauData.encounters.map((encounter) => renderEncounterCard(encounter, player.skills)).join("")}</section></div></div></div></main><aside class="right-panel"><nav class="panel-tabs" role="tablist" aria-label="Side panels"><button id="character-tab" class="panel-tab active" type="button" role="tab" aria-selected="true" data-panel-tab="character">Character</button><button id="activity-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="activity">Activity</button><button id="encyclopedia-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="encyclopedia">Encyclopedia</button></nav><div class="panel-tab-panels"><section id="character-panel" class="panel-tab-panel" data-panel-content="character"><section class="character-summary"><div id="character-stats"></div></section><section class="action-section"><div class="action-buttons-row"><button id="travel" class="action-button" type="button"><img src="/images/actions/boots.svg" alt=""/><span>Travel</span></button><button id="camp" class="action-button" type="button"><img src="/images/actions/campfire.svg" alt=""/><span>Camp</span></button><button id="scout" class="action-button" type="button"><img src="/images/actions/telescope.svg" alt=""/><span>Scout</span></button></div><div id="special-actions" class="special-actions"></div></section></section><section id="activity-panel" class="panel-tab-panel activity-panel" data-panel-content="activity" hidden><div id="activity-panel-content"><div class="activity-placeholder">No active activity.</div></div></section><section id="encyclopedia-panel" class="panel-tab-panel" data-panel-content="encyclopedia" hidden></section></div></aside><footer><b>Log</b><p>Bogus bottom panel: marching orders, dice results, chat, and event feed will appear here.</p></footer></div><div id="tip"></div><div id="entity-popup" class="entity-popup" hidden><div class="entity-popup-backdrop" data-entity-popup-close></div><article class="play-card entity-popup-card"><button id="entity-popup-close" class="entity-popup-close" type="button" aria-label="Close">×</button><div id="entity-popup-content" class="entity-popup-content"></div></article></div>`;
+  app.innerHTML = `<div class="layout"><main><section class="top-strip"><div class="bar"><button id="minus">-</button><span id="z"></span><button id="plus">+</button><label class="map-toggle"><input type="checkbox" id="show-region-borders"/> show region borders</label><button id="fit">Fit</button><button id="snap">Snap</button></div></section><div class="map-shell"><div class="map-pane"><div id="map-scroll"><div id="map"></div><section class="tableau">${tableauData.encounters.map((encounter) => renderEncounterCard(encounter, player.skills)).join("")}</section></div></div></div></main><aside class="right-panel"><nav class="panel-tabs" role="tablist" aria-label="Side panels"><button id="character-tab" class="panel-tab active" type="button" role="tab" aria-selected="true" data-panel-tab="character">Character</button><button id="activity-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="activity">Activity</button><button id="encyclopedia-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="encyclopedia">Encyclopedia</button></nav><div class="panel-tab-panels"><section id="character-panel" class="panel-tab-panel" data-panel-content="character"><section class="character-summary"><div id="character-stats"></div></section></section><section id="activity-panel" class="panel-tab-panel activity-panel" data-panel-content="activity" hidden><div id="activity-panel-content"><div id="activity-panel-body"></div><section id="activity-actions" class="action-section"><div class="action-buttons-row"><button id="travel" class="action-button" type="button"><img src="/images/actions/boots.svg" alt=""/><span>Travel</span></button><button id="camp" class="action-button" type="button"><img src="/images/actions/campfire.svg" alt=""/><span>Camp</span></button><button id="scout" class="action-button" type="button"><img src="/images/actions/telescope.svg" alt=""/><span>Scout</span></button></div><div id="special-actions" class="special-actions"></div></section></div></section><section id="encyclopedia-panel" class="panel-tab-panel" data-panel-content="encyclopedia" hidden></section></div></aside><footer><b>Log</b><p>Bogus bottom panel: marching orders, dice results, chat, and event feed will appear here.</p></footer></div><div id="tip"></div><div id="entity-popup" class="entity-popup" hidden><div class="entity-popup-backdrop" data-entity-popup-close></div><article class="play-card entity-popup-card"><button id="entity-popup-close" class="entity-popup-close" type="button" aria-label="Close">×</button><div id="entity-popup-content" class="entity-popup-content"></div></article></div>`;
   const map = document.querySelector("#map") as HTMLElement;
   const mapScroll = document.querySelector("#map-scroll") as HTMLElement;
   const tip = document.querySelector("#tip") as HTMLElement;
@@ -546,6 +531,12 @@ function render(
   ) as HTMLElement;
   const activityPanelContent = document.querySelector(
     "#activity-panel-content",
+  ) as HTMLElement;
+  const activityPanelBody = document.querySelector(
+    "#activity-panel-body",
+  ) as HTMLElement;
+  const activityActions = document.querySelector(
+    "#activity-actions",
   ) as HTMLElement;
   const encyclopediaPanel = document.querySelector(
     "#encyclopedia-panel",
@@ -580,7 +571,7 @@ function render(
   let route: string[] | null = null;
   let busy = false;
   let manualZoom = false;
-  let centerPlayerAfterDraw = false;
+  let centerAfterDrawHex: string | null = null;
   let specialActions = initialSpecialActions;
   let activeEntityPopup: Item | Condition | null = null;
 
@@ -596,13 +587,14 @@ function render(
   let activityBlocksControls = false;
   let encyclopediaSelectedEntityId: string | null = null;
   const collapsedEncyclopediaSections: Record<
-    "players" | "cities" | "regions" | "artifacts",
+    "players" | "cities" | "artifacts" | "factions" | "regions",
     boolean
   > = {
     players: false,
     cities: false,
-    regions: false,
     artifacts: false,
+    factions: false,
+    regions: false,
   };
 
   function isHexSelectionActive() {
@@ -669,8 +661,13 @@ function render(
     setActivePanelTab("activity");
     activityPanel.hidden = false;
     activityBlocksControls = blocksControls;
-    activityPanelContent.innerHTML =
-      html || `<div class="activity-placeholder">No active activity.</div>`;
+    activityPanelBody.innerHTML = html;
+    activityPanelBody.hidden = !html;
+    activityActions.hidden = Boolean(html);
+    if (!html) {
+      activityPanelBody.innerHTML = "";
+      activityActions.hidden = false;
+    }
     updateActionButtons();
   }
   function setPlay(html: string, blocksControls = false) {
@@ -1125,6 +1122,7 @@ function render(
       "button[data-special-action-id]",
     ) as HTMLButtonElement | null;
     if (!button || button.disabled) return;
+    setActivePanelTab("activity");
     const actionId = button.dataset.specialActionId;
     if (!actionId) return;
     const action = specialActions.find((item) => item.id === actionId);
@@ -1154,6 +1152,17 @@ function render(
 
   specialActionsEl.addEventListener("click", handleSpecialActionClick);
   stats.addEventListener("click", handleSpecialActionClick);
+  encyclopediaPanel.addEventListener("click", handleSpecialActionClick);
+  document.addEventListener("click", (event) => {
+    const link = (event.target as HTMLElement)?.closest(
+      "[data-hex-name]",
+    ) as HTMLAnchorElement | null;
+    if (!link) return;
+    event.preventDefault();
+    const hexName = link.dataset.hexName;
+    if (!hexName) return;
+    snapToHex(hexName);
+  });
 
   function encounterButtons(card: ActiveEncounter) {
     if (card.state === "active")
@@ -1361,7 +1370,7 @@ function render(
   }
 
   function renderPlayerSummaryHtml(targetPlayer: PlayerEntity) {
-    return `<div class="summary-basic"><div><dd>${esc(targetPlayer.name)}</dd></div><div><dt>Location</dt><dd>${esc(targetPlayer.location)}</dd></div><div><dt>Health</dt><dd>${targetPlayer.curHealth}/${renderEntityValue(targetPlayer.maxHealth)}</dd></div><div><dt>Luck</dt><dd>${targetPlayer.curLuck}/${renderEntityValue(targetPlayer.maxLuck)}</dd></div><div><dt>Speed</dt><dd>${renderEntityValue(targetPlayer.speed)}</dd></div><div><dt>Gold</dt><dd>${targetPlayer.gold}</dd></div><div><dt>Reputation</dt><dd>${targetPlayer.reputation}</dd></div><div><dt>Turns</dt><dd>${targetPlayer.turns}</dd></div></div>${renderSummarySection("resources", "Resources", `<label class="skills-filter"><input type="checkbox" data-hide-zero-resources${hideZeroResources ? " checked" : ""}/> hide 0 resources</label>${renderResources(targetPlayer.resources)}`)}${renderSummarySection("inventory", "Inventory", renderInventory(targetPlayer.inventory))}${renderSummarySection("conditions", "Conditions", renderConditions(targetPlayer.conditions))}${renderSummarySection("skills", "Skills", `<label class="skills-filter"><input type="checkbox" data-hide-zero-skills${hideZeroSkills ? " checked" : ""}/> hide 0 skills</label>${renderSkills(targetPlayer.skills, targetPlayer.skill_xp)}`)}${renderSummarySection("extraFields", "Additional Fields", renderExtraFields(targetPlayer))}`;
+    return `<div class="summary-basic"><div><dd>${esc(targetPlayer.name)}</dd></div><div><dt>Location</dt><dd>${renderHexLink(targetPlayer.location)}</dd></div><div><dt>Health</dt><dd>${targetPlayer.curHealth}/${renderEntityValue(targetPlayer.maxHealth)}</dd></div><div><dt>Luck</dt><dd>${targetPlayer.curLuck}/${renderEntityValue(targetPlayer.maxLuck)}</dd></div><div><dt>Speed</dt><dd>${renderEntityValue(targetPlayer.speed)}</dd></div><div><dt>Gold</dt><dd>${targetPlayer.gold}</dd></div><div><dt>Reputation</dt><dd>${targetPlayer.reputation}</dd></div><div><dt>Turns</dt><dd>${targetPlayer.turns}</dd></div></div>${renderSummarySection("resources", "Resources", `<label class="skills-filter"><input type="checkbox" data-hide-zero-resources${hideZeroResources ? " checked" : ""}/> hide 0 resources</label>${renderResources(targetPlayer.resources)}`)}${renderSummarySection("inventory", "Inventory", renderInventory(targetPlayer.inventory))}${renderSummarySection("conditions", "Conditions", renderConditions(targetPlayer.conditions))}${renderSummarySection("skills", "Skills", `<label class="skills-filter"><input type="checkbox" data-hide-zero-skills${hideZeroSkills ? " checked" : ""}/> hide 0 skills</label>${renderSkills(targetPlayer.skills, targetPlayer.skill_xp)}`)}${renderSummarySection("extraFields", "Additional Fields", renderExtraFields(targetPlayer))}`;
   }
 
   function bindPlayerSummaryControls(root: HTMLElement, rerender: () => void) {
@@ -1414,6 +1423,18 @@ function render(
     activeEntityPopup = null;
     entityPopup.hidden = true;
     entityPopupContent.innerHTML = "";
+  }
+
+  function snapToHex(hexName: string) {
+    if (!store.hexes.has(hexName)) return;
+    manualZoom = true;
+    zoom = 1;
+    centerAfterDrawHex = hexName;
+    draw();
+  }
+
+  function snapToPlayer() {
+    snapToHex(player.location);
   }
 
   function valueEquals(a: unknown, b: unknown) {
@@ -1500,6 +1521,44 @@ function render(
     return bodyLines.join("");
   }
 
+  function renderHexLink(hexName: string) {
+    const hex = store.hexes.get(hexName);
+    const label = hex?.name ?? hexName;
+    return `<a href="#" class="encyclopedia-hex-link" data-hex-name="${esc(hexName)}">${esc(label)}</a>`;
+  }
+
+  function renderEncounterCard(
+    card: EncounterCard,
+    skills: Record<string, number | AnnotatedValue> | undefined,
+  ) {
+    const circles = renderEncounterPips(card.difficulty, card.qualityMod ?? 0);
+    const activeClass =
+      card.id === activeEncounterId ? " active-tableau-encounter" : "";
+    const elementSuffix = card.element ? ` (${card.element[0]})` : "";
+    return `<article class="play-card encounter-card tableau-encounter${activeClass}" data-encounter-id="${esc(card.id)}">
+    <div class="encounter-header">
+    <div class="encounter-title-row">
+      <span class="encounter-title">${esc(card.title + elementSuffix)}</span>
+    </div>
+    <div class="encounter-meta-row">
+      <span class="encounter-location">${renderHexLink(card.location)}</span>
+      <span class="encounter-ranks">${circles}</span>
+    </div>
+    </div>
+    <div class="play-card-body encounter-body">
+    <p>${esc(outcomeLine(card.rewards, card.criticalRewards, card.penalties))}</p>
+    <div class="encounter-spacer"></div>
+    ${card.skillChecks
+      .slice(0, 1)
+      .map(
+        (check) =>
+          `<p class="encounter-check">${skillLine(check, skills, false)}</p>`,
+      )
+      .join("")}
+    </div>
+  </article>`;
+  }
+
   function renderEncyclopediaPanel() {
     const playerEntities = [...store.entities.values()].filter(
       (entity) => entity.schemaId === "player",
@@ -1509,16 +1568,20 @@ function render(
       (entity) => entity.schemaId === "city",
     ) as unknown as Token[];
     cityEntities.sort((a, b) => a.name.localeCompare(b.name));
-    const regionEntities = [...store.regions.values()] as Region[];
-    regionEntities.sort((a, b) => a.name.localeCompare(b.name));
+    const factionEntities = [...store.entities.values()].filter(
+      (entity) => entity.schemaId === "faction",
+    ) as unknown as Faction[];
+    factionEntities.sort((a, b) => a.name.localeCompare(b.name));
     const artifactEntities = [...store.entities.values()].filter(
       (entity) =>
         entity.schemaId === "item" && Boolean((entity as Item).is_artifact),
     ) as unknown as Item[];
     artifactEntities.sort((a, b) => a.name.localeCompare(b.name));
+    const regionEntities = [...store.regions.values()] as Region[];
+    regionEntities.sort((a, b) => a.name.localeCompare(b.name));
 
     if (!encyclopediaSelectedEntityId) {
-      encyclopediaPanel.innerHTML = `<div class="encyclopedia-panel">${renderCollapsibleEncyclopediaSection("players", "Players", nameListHtml(playerEntities))}${renderCollapsibleEncyclopediaSection("cities", "Cities", nameListHtml(cityEntities))}${renderCollapsibleEncyclopediaSection("regions", "Regions", nameListHtml(regionEntities))}${renderCollapsibleEncyclopediaSection("artifacts", "Artifacts", nameListHtml(artifactEntities))}</div>`;
+      encyclopediaPanel.innerHTML = `<div class="encyclopedia-panel">${renderCollapsibleEncyclopediaSection("players", "Players", nameListHtml(playerEntities))}${renderCollapsibleEncyclopediaSection("cities", "Cities", nameListHtml(cityEntities))}${renderCollapsibleEncyclopediaSection("artifacts", "Artifacts", nameListHtml(artifactEntities))}${renderCollapsibleEncyclopediaSection("factions", "Factions", nameListHtml(factionEntities))}${renderCollapsibleEncyclopediaSection("regions", "Regions", nameListHtml(regionEntities))}</div>`;
     } else {
       const entity =
         store.entity(encyclopediaSelectedEntityId) ??
@@ -1531,28 +1594,65 @@ function render(
       const title = entityDisplayName(entity);
       let detailHtml = "";
       if (entity.schemaId === "player") {
-        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><div class="encyclopedia-player-summary"></div></div>`;
+        detailHtml = `<div class="encyclopedia-player-summary"></div></div>`;
       } else if (entity.schemaId === "region") {
         const region = entity as Region;
         const hexes = [...store.hexes.values()]
           .filter((hex) => hex.region_id === region.id)
           .sort((a, b) => a.name.localeCompare(b.name));
-        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p><b>Base difficulty:</b> ${esc(region.base_difficulty)}</p><p><b>Hexes:</b></p><ul class="encyclopedia-list">${hexes.map((hex) => `<li>${esc(hex.name)}</li>`).join("") || "<li>None</li>"}</ul></div>`;
+        detailHtml = `<h3>${esc(title)}</h3><p><b>Base difficulty:</b> ${esc(region.base_difficulty)}</p><p><b>Hexes:</b> ${hexes.length ? hexes.map((hex) => renderHexLink(hex.name)).join(", ") : "None"}</p></div>`;
       } else if (entity.schemaId === "item") {
         const item = entity as Item;
-        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p><b>Location:</b> ${esc(entityLocationLabel(item))}</p>${renderItemDetailBody(item)}</div>`;
+        const location = (item as { location?: string }).location;
+        detailHtml = `<h3>${esc(title)}</h3><p><b>Location:</b> ${location ? renderHexLink(location) : "Unknown"}</p>${renderItemDetailBody(item)}</div>`;
       } else if (entity.schemaId === "city" || entity.schemaId === "token") {
         const token = entity as Token;
-        const loc = entityLocationLabel(token);
         const actionsHtml = renderNearbyActionsForEntity(
           token.id,
           token.location,
         );
-        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p><b>Location:</b> ${esc(loc)}</p><p><b>Special actions:</b></p>${actionsHtml}</div>`;
+        detailHtml = `<h3>${esc(title)}</h3><p><b>Location:</b> ${renderHexLink(token.location)}</p><p><b>Special actions:</b></p>${actionsHtml}</div>`;
+      } else if (entity.schemaId === "faction") {
+        const faction = entity as Faction;
+
+        const agentEntities = [...store.entities.values()].filter(
+          (e) =>
+            e.schemaId === "factionAgent" &&
+            getField(e, "factionId") === faction.id,
+        ) as unknown as Faction[];
+        agentEntities.sort((a, b) => a.name.localeCompare(b.name));
+        const agentsHtml =
+          agentEntities.length > 0
+            ? agentEntities
+                .map(
+                  (agent) =>
+                    `${esc(agent.name)} (${renderHexLink(agent.location)})`,
+                )
+                .join(", ")
+            : "<i>None</i>";
+
+        const locationEntities = [...store.entities.values()].filter(
+          (e) =>
+            e.schemaId === "factionLocation" &&
+            getField(e, "factionId") === faction.id,
+        ) as unknown as Faction[];
+        locationEntities.sort((a, b) => a.name.localeCompare(b.name));
+        const locsHtml =
+          locationEntities.length > 0
+            ? locationEntities
+                .map(
+                  (loc) => `${esc(loc.name)} (${renderHexLink(loc.location)})`,
+                )
+                .join(", ")
+            : "<i>None</i>";
+
+        detailHtml = `<h3>${esc(title)}</h3><p>${esc(capitalize(faction.strategy))}, level ${esc(faction.level)}</p><p><b>Agents:</b> ${agentsHtml}</p><p><b>Locations:</b> ${locsHtml}</p></div>`;
       } else {
-        detailHtml = `<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>${esc(title)}</h3><p>No encyclopedia entry available.</p></div>`;
+        detailHtml = `<h3>${esc(title)}</h3><p>No encyclopedia entry available.</p></div>`;
       }
-      encyclopediaPanel.innerHTML = detailHtml;
+      encyclopediaPanel.innerHTML =
+        '<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>' +
+        detailHtml;
       if (entity.schemaId === "player") {
         const playerRoot = encyclopediaPanel.querySelector(
           ".encyclopedia-player-summary",
@@ -1574,6 +1674,16 @@ function render(
           encyclopediaSelectedEntityId =
             link.dataset.encyclopediaEntityId ?? null;
           renderEncyclopediaPanel();
+        });
+      });
+    encyclopediaPanel
+      .querySelectorAll<HTMLAnchorElement>("[data-hex-name]")
+      .forEach((link) => {
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          const hexName = link.dataset.hexName;
+          if (!hexName) return;
+          snapToHex(hexName);
         });
       });
     encyclopediaPanel
@@ -1669,28 +1779,50 @@ function render(
   }
 
   async function showNotification(notification: Notification) {
+    if (notification.hidden) {
+      await ackNotification(notification.id, notification.dirtyEntityIds ?? []);
+      return;
+    }
+
     const title = notification.title ?? "Results";
-    const lines = await renderActivityLines(notification, async (itemId) => {
-      const cached = itemNameCache.get(itemId);
+    const lines = await renderActivityLines(notification, async (entityId) => {
+      const cachedEntity = store.entity<Entity>(entityId);
+      if (
+        cachedEntity &&
+        "name" in cachedEntity &&
+        typeof cachedEntity.name === "string"
+      ) {
+        return cachedEntity.name;
+      }
+      const cached = itemNameCache.get(entityId);
       if (cached) return cached;
       try {
-        const item = await apiJson<Item>(
-          `/api/items/${encodeURIComponent(itemId)}`,
+        const entity = await apiJson<Entity>(
+          `/api/entities/${encodeURIComponent(entityId)}`,
           undefined,
           20,
         );
-        itemNameCache.set(itemId, item.name);
+        if ("name" in entity && typeof entity.name === "string")
+          return entity.name;
+      } catch {}
+      try {
+        const item = await apiJson<Item>(
+          `/api/items/${encodeURIComponent(entityId)}`,
+          undefined,
+          20,
+        );
+        itemNameCache.set(entityId, item.name);
         return item.name;
       } catch {
         return undefined;
       }
     });
     setPlay(
-      `<article class="play-card"><h3>${esc(title)}</h3><div class="play-card-body">${lines
+      `<article class="play-card notification-card"><h3>${esc(title)}</h3><div class="play-card-body">${lines
         .map((line) => `<p>${line}</p>`)
         .join(
           "",
-        )}</div></article><button id="card-ok" class="card-ok" type="button">OK</button>`,
+        )}</div></article><div class="notification-controls"><button id="card-ok" class="card-ok" type="button">OK</button></div>`,
       true,
     );
 
@@ -1716,7 +1848,49 @@ function render(
       .join("");
   }
 
-  async function refreshActivityState(previousLocation = player.location) {
+  function syncGameEntities(next: GameData) {
+    const nextEntities = new Map<string, Entity>();
+    const nextHexTokens = new Map<string, string[]>();
+    const nextPlayerIds = new Set<string>();
+
+    for (const entity of next.entities) {
+      const hydrated = hydrateEntity(entity);
+      const syncedEntity = hydrated.id === player.id ? player : hydrated;
+      nextEntities.set(syncedEntity.id, syncedEntity as unknown as Entity);
+      if (syncedEntity.schemaId === "player")
+        nextPlayerIds.add(syncedEntity.id);
+      if (schemaExtends(SCHEMAS, syncedEntity.schemaId, "token")) {
+        const token = syncedEntity as Token;
+        const existing = nextHexTokens.get(token.location) ?? [];
+        existing.push(token.id);
+        nextHexTokens.set(token.location, existing);
+      }
+      if (syncedEntity.schemaId === "item") {
+        itemNameCache.set(syncedEntity.id, syncedEntity.name);
+      }
+    }
+
+    nextEntities.set(player.id, player as unknown as Entity);
+    if (schemaExtends(SCHEMAS, player.schemaId, "token")) {
+      const token = player as unknown as Token;
+      const existing = nextHexTokens.get(token.location) ?? [];
+      existing.push(token.id);
+      nextHexTokens.set(token.location, existing);
+    }
+    if (player.schemaId === "player") nextPlayerIds.add(player.id);
+
+    store.entities = nextEntities;
+    store.regions = new Map(
+      next.regions.map((region) => [region.id, region as Region]),
+    );
+    store.hexTokens = nextHexTokens;
+    store.playerIds = [...nextPlayerIds];
+  }
+
+  async function refreshActivityState(
+    previousLocation = player.location,
+    dirtyEntityIds: string[] = [],
+  ) {
     const updatedPlayer = hydrateEntity(
       await apiJson<PlayerEntity>(
         `/api/entities/${encodeURIComponent(player.id)}`,
@@ -1736,6 +1910,12 @@ function render(
         getField(updatedPlayer, "location"),
       );
     }
+    if (dirtyEntityIds.length > 0) {
+      // TODO: it seems very inefficient to do a full refresh here, we should
+      // be able to just refresh the specific ids
+      const updatedGame = await apiJson<GameData>("/api/game", undefined, 20);
+      syncGameEntities(updatedGame);
+    }
     const updatedTableau = await apiJson<TableauData>(
       "/api/tableau",
       undefined,
@@ -1744,20 +1924,36 @@ function render(
     syncTableau(updatedTableau);
     await refreshSpecialActions();
     renderSummary();
+    renderEncyclopediaPanel();
+    if (activeEntityPopup) {
+      const refreshedPopupEntity = store.entity<Item | Condition>(
+        activeEntityPopup.id,
+      );
+      if (refreshedPopupEntity) showEntityPopup(refreshedPopupEntity);
+      else hideEntityPopup();
+    }
     draw();
   }
 
   async function executeActivity(
-    request: () => Promise<ActivityNextActive>,
-    onComplete: (result: ActivityNextActive) => void = () => {},
+    request: () => Promise<ActivityNextActive | null>,
+    onComplete: (result: ActivityNextActive | null) => void = () => {},
+    fallbackDirtyEntityIds: string[] = [],
   ) {
     busy = true;
     updateActionButtons();
     try {
       const result = await request();
-      await refreshActivityState();
+      const dirtyEntityIds = result
+        ? result.type === "encounter"
+          ? (result.encounter.dirtyEntityIds ?? [])
+          : result.type === "selection"
+            ? (result.selection.dirtyEntityIds ?? [])
+            : (result.notification.dirtyEntityIds ?? [])
+        : fallbackDirtyEntityIds;
+      await refreshActivityState(player.location, dirtyEntityIds);
       await onComplete(result);
-      showNextActivity(result);
+      showNextActivity(result ?? undefined);
     } catch (err) {
       console.error(err);
       showActivityError(err instanceof Error ? err.message : String(err));
@@ -1806,16 +2002,22 @@ function render(
     setEncounterPanel(card);
   }
 
-  async function ackNotification(notificationId: string) {
-    await executeActivity(() =>
-      apiJson<ActivityNextActive>(
-        `/api/entities/${encodeURIComponent(player.id)}/actions/ack_notification`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ notificationId: notificationId }),
-        },
-      ),
+  async function ackNotification(
+    notificationId: string,
+    dirtyEntityIds: string[] = [],
+  ) {
+    await executeActivity(
+      () =>
+        apiJson<ActivityNextActive | null>(
+          `/api/entities/${encodeURIComponent(player.id)}/actions/ack_notification`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ notificationId: notificationId }),
+          },
+        ),
+      () => {},
+      dirtyEntityIds,
     );
   }
 
@@ -2067,9 +2269,9 @@ function render(
     );
   }
 
-  function centerOnPlayer() {
+  function centerOnHex(hexName: string) {
     const padding = 90;
-    const hex = store.hexes.get(player.location);
+    const hex = store.hexes.get(hexName);
     if (!hex) return;
     const { x, y } = hexCenter(hex);
     const left = (x - (mapBounds.minX - padding)) * zoom;
@@ -2206,9 +2408,10 @@ function render(
       svg.append(overlay);
     }
     map.append(svg);
-    if (centerPlayerAfterDraw) {
-      centerPlayerAfterDraw = false;
-      requestAnimationFrame(() => centerOnPlayer());
+    if (centerAfterDrawHex) {
+      const hexName = centerAfterDrawHex;
+      centerAfterDrawHex = null;
+      requestAnimationFrame(() => centerOnHex(hexName));
     }
   }
 
@@ -2455,10 +2658,7 @@ function render(
       draw();
     });
   document.querySelector("#snap")!.addEventListener("click", () => {
-    manualZoom = true;
-    zoom = 1;
-    centerPlayerAfterDraw = true;
-    draw();
+    snapToPlayer();
   });
   document.querySelector("#travel")!.addEventListener("click", enterTravelMode);
   document.querySelector("#camp")!.addEventListener("click", showCampCard);

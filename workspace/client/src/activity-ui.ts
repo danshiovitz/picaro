@@ -1,8 +1,8 @@
 import { EffectType } from "./types";
 import type { AnnotatedValue, Notification, Effect } from "./types";
 
-type ItemNameResolver = (
-  itemId: string,
+type EntityNameResolver = (
+  entityId: string,
 ) => Promise<string | undefined> | string | undefined;
 
 function esc(value: unknown) {
@@ -38,7 +38,7 @@ function renderAnnotatedValue(value: AnnotatedValue, showSign = false) {
 
 export async function renderEffectText(
   effect: Effect,
-  resolveItemName?: ItemNameResolver,
+  resolveEntityName?: EntityNameResolver,
 ) {
   if (
     effect.annotatedValue &&
@@ -61,20 +61,20 @@ export async function renderEffectText(
   if (effect.type === EffectType.RemoveItems) {
     const names = await Promise.all(
       effect.itemIds.map(
-        async (itemId) => (await resolveItemName?.(itemId)) ?? itemId,
+        async (itemId) => (await resolveEntityName?.(itemId)) ?? itemId,
       ),
     );
     return `Removed: ${names.join(", ") || "none"}`;
   }
   if (effect.type === EffectType.GainRandomItem) {
     const name = effect.itemId
-      ? ((await resolveItemName?.(effect.itemId)) ?? effect.itemId)
+      ? ((await resolveEntityName?.(effect.itemId)) ?? effect.itemId)
       : undefined;
     return `Gained: ${name ? `${name}` : "a random item"}`;
   }
   if (effect.type === EffectType.RemoveRandomItem) {
     const name = effect.itemId
-      ? ((await resolveItemName?.(effect.itemId)) ?? effect.itemId)
+      ? ((await resolveEntityName?.(effect.itemId)) ?? effect.itemId)
       : undefined;
     return `Removed: ${name ? `${name}` : "a random item"}`;
   }
@@ -87,6 +87,14 @@ export async function renderEffectText(
   if (effect.type === EffectType.Teleport) {
     return `Teleported to: ${effect.centerHex}`;
   }
+  if (effect.type === EffectType.CreateFaction) {
+    return `Created faction: ${effect.name}`;
+  }
+  if (effect.type === EffectType.MoveFaction) {
+    const name =
+      (await resolveEntityName?.(effect.factionId)) ?? effect.factionId;
+    return `Advanced faction: ${name}`;
+  }
   if (effect.annotatedValue) {
     return `${renderAnnotatedValue(effect.annotatedValue, true)} ${labelForType(effect.type)}`;
   }
@@ -95,7 +103,7 @@ export async function renderEffectText(
 
 export async function renderActivityLines(
   result: Notification,
-  resolveItemName?: ItemNameResolver,
+  resolveEntityName?: EntityNameResolver,
 ) {
   const lines: string[] = [];
   if (result.flavorText)
@@ -109,7 +117,7 @@ export async function renderActivityLines(
     lines.push(
       ...(await Promise.all(
         result.effects.map((effect) =>
-          renderEffectText(effect, resolveItemName),
+          renderEffectText(effect, resolveEntityName),
         ),
       )),
     );

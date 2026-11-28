@@ -84,6 +84,37 @@ export const SCHEMAS = {
     extends: ["token"],
     fields: {
       name: { type: "string", defaultValue: "" },
+      destroyed: { type: "bool", defaultValue: false },
+    },
+  },
+  faction: {
+    id: "faction",
+    name: "Faction",
+    fields: {
+      name: { type: "string", defaultValue: "" },
+      level: { type: "int", defaultValue: 1 },
+      defeated: { type: "bool", defaultValue: false },
+      strategy: { type: "string", defaultValue: "" },
+      data: { type: "string", defaultValue: "" },
+    },
+  },
+  factionAgent: {
+    id: "factionAgent",
+    name: "Faction Agent",
+    extends: ["token"],
+    fields: {
+      name: { type: "string", defaultValue: "" },
+      health: { type: "int", defaultValue: 0 },
+      size: { type: "int", defaultValue: 0 },
+      factionId: { type: "string", defaultValue: "" },
+    },
+  },
+  factionLocation: {
+    id: "factionLocation",
+    name: "Faction Location",
+    extends: ["token"],
+    fields: {
+      factionId: { type: "string", defaultValue: "" },
     },
   },
   item: {
@@ -173,7 +204,7 @@ export type SchemaRegistry = {
 export type EntityOf<S extends SchemaId> = {
   id: string;
   schemaId: S;
-  data: SchemaRegistry[S];
+  rawData: SchemaRegistry[S];
 } & SchemaRegistry[S];
 
 export type Entity = EntityOf<SchemaId>;

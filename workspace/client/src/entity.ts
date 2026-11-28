@@ -9,7 +9,7 @@ import {
 type AnyEntity = Record<string, unknown> & {
   id: string;
   schemaId: string;
-  data?: Record<string, unknown>;
+  rawData?: Record<string, unknown>;
 };
 
 function cloneDefaultValue<T>(value: T): T {
@@ -29,11 +29,13 @@ function cloneDefaultValue<T>(value: T): T {
 export function hydrateEntity<T extends AnyEntity>(entity: T): T {
   const extras = Object.fromEntries(
     Object.entries(entity as Record<string, unknown>).filter(
-      ([key]) => key !== "id" && key !== "schemaId" && key !== "data",
+      ([key]) => key !== "id" && key !== "schemaId" && key !== "rawData",
     ),
   );
+  const rawData =
+    entity.rawData ?? (entity as { data?: Record<string, unknown> }).data ?? {};
   return createEntity(entity.schemaId as SchemaId, entity.id, {
-    ...(entity.data as Record<string, unknown>),
+    ...(rawData as Record<string, unknown>),
     ...extras,
   }) as unknown as T;
 }
@@ -58,7 +60,7 @@ export function createEntity<T extends SchemaId>(
     writable: false,
     configurable: false,
   });
-  Object.defineProperty(entity, "data", {
+  Object.defineProperty(entity, "rawData", {
     value: data,
     enumerable: true,
     writable: false,
@@ -103,7 +105,9 @@ export function setField<
 }
 
 export function entityEntries(
-  entity: Record<string, unknown> & { data?: Record<string, unknown> },
+  entity: Record<string, unknown> & {
+    rawData?: Record<string, unknown>;
+  },
 ) {
-  return Object.entries(entity.data ?? {});
+  return Object.entries(entity.rawData ?? {});
 }

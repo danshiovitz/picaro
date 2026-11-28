@@ -167,6 +167,14 @@ button {
   letter-spacing: 0.04em;
 }
 
+.encounter-location .encyclopedia-hex-link {
+  color: #000;
+}
+
+.encounter-location .encyclopedia-hex-link:hover {
+  color: #000;
+}
+
 .encounter-title {
   font-size: 18px;
   text-align: left;
@@ -230,6 +238,13 @@ button {
   align-items: stretch;
   gap: 12px;
   width: 100%;
+}
+
+#activity-panel-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
 }
 
 .activity-panel .encounter-summary {
@@ -344,14 +359,22 @@ button {
 }
 
 .activity-panel .play-card {
-  width: 100%;
-  max-width: 100%;
+  width: min(100%, 420px);
+  max-width: 420px;
+  align-self: center;
 }
 
 .activity-panel .play-card:not(.encounter-card) .play-card-body {
   font-size: 18px;
   align-items: flex-start;
   justify-content: flex-start;
+}
+
+.notification-controls {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
 }
 
 .encounter-link,
@@ -576,7 +599,7 @@ button {
 .encyclopedia-detail {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
 }
 
 .encyclopedia-detail [data-encyclopedia-back] {
@@ -594,6 +617,26 @@ button {
   position: sticky;
   top: 34px;
   z-index: 1;
+}
+
+.encyclopedia-detail p {
+  margin: 0;
+  line-height: 1.15;
+}
+
+.encyclopedia-detail ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.encyclopedia-detail li {
+  margin: 0;
+  line-height: 1.1;
+}
+
+.encyclopedia-hex-link {
+  color: #9bc2ff;
+  text-decoration: underline;
 }
 
 .encyclopedia-rule {

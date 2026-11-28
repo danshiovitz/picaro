@@ -670,12 +670,13 @@ registerFunction(
         { description: "1 gold", data: "gold", index: 0 },
         { description: "1 luck", data: "luck", index: 1 },
         { description: "1 Silk", data: "Silk", index: 2 },
-        { description: "1 item", data: "item", index: 2 },
+        { description: "1 item", data: "item", index: 3 },
       ],
       minChoices: 0,
       maxChoices: 1,
       callback: "selection-wish-callback",
       implicitEffects: [],
+      dirtyEntityIds: [],
     };
     queueActivity(
       player,
@@ -687,6 +688,37 @@ registerFunction(
     );
     return [];
   },
+  [FunctionParamType.Player],
+);
+registerFunction(
+  "special-dark-omen-availability",
+  FunctionType.SpecialActionAvailability,
+  () => true,
+  [FunctionParamType.Player],
+);
+registerFunction(
+  "special-dark-omen-execute",
+  FunctionType.SpecialActionExecute,
+  () => [
+    {
+      type: EffectType.CreateFaction,
+      name: "Dark Warlord",
+      strategy: "warlord",
+      level: 1,
+    },
+  ],
+  [FunctionParamType.Player],
+);
+registerFunction(
+  "special-dark-tidings-availability",
+  FunctionType.SpecialActionAvailability,
+  () => true,
+  [FunctionParamType.Player],
+);
+registerFunction(
+  "special-dark-tidings-execute",
+  FunctionType.SpecialActionExecute,
+  () => [{ type: EffectType.MoveFaction, factionId: "any" }],
   [FunctionParamType.Player],
 );
 registerFunction(
@@ -775,6 +807,7 @@ registerFunction(
       maxChoices: excess,
       callback: "selection-discard-excess-items",
       implicitEffects: [],
+      dirtyEntityIds: [],
     };
     queueActivity(
       player,
@@ -844,5 +877,21 @@ export const specialActions: SpecialActionDefinition[] = [
     cost: [],
     availability: "special-wish-availability",
     execute: "special-wish-execute",
+  },
+  {
+    id: "dark-omen",
+    name: "Dark Omen",
+    type: RuleScope.General,
+    cost: [],
+    availability: "special-dark-omen-availability",
+    execute: "special-dark-omen-execute",
+  },
+  {
+    id: "dark-tidings",
+    name: "Dark Tidings",
+    type: RuleScope.General,
+    cost: [],
+    availability: "special-dark-tidings-availability",
+    execute: "special-dark-tidings-execute",
   },
 ];

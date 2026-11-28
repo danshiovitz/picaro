@@ -64,7 +64,7 @@ const hexes = world.hexes;
 const regions = world.regions;
 for (const entity of world.entities) entityStore.add(entity);
 
-function startingInventory(): Item[] {
+function startingInventory(first: boolean): Item[] {
   const createItem = (
     name: string,
     extra: {
@@ -81,7 +81,9 @@ function startingInventory(): Item[] {
     return item;
   };
   return [
-    createItem("Excalibur", { is_artifact: true }),
+    first
+      ? createItem("Excalibur", { is_artifact: true })
+      : createItem("sword", {}),
     createItem("shield", { speed_boost: -1 }),
     createItem("can of coke", {
       speed_boost: 2,
@@ -132,6 +134,7 @@ function addPlayers() {
     name: `Player ${i}`,
     icon: `player${i}`,
     location: getUnused(i == 1 ? 42 : undefined),
+    first: i == 1,
   }));
 
   for (const pv of playerVals) {
@@ -147,7 +150,7 @@ function addPlayers() {
       reputation: 10,
       turns: 20,
       resources: startingResources(),
-      inventory: startingInventory(),
+      inventory: startingInventory(pv.first),
       conditions: startingConditions(),
       skill_xp: startingSkills(),
     });

@@ -129,7 +129,7 @@ export function createEntity<T extends Entity = Entity>(
     writable: false,
     configurable: false,
   });
-  Object.defineProperty(entity, "data", {
+  Object.defineProperty(entity, "rawData", {
     value: data,
     enumerable: false,
     writable: false,
@@ -182,7 +182,11 @@ export function setField<T extends Entity, K extends keyof T & string>(
 }
 
 export function hydrateEntity<T extends Entity = Entity>(entity: Entity): T {
-  return createEntity<T>(entity.schemaId, entity.data);
+  const rawData =
+    (entity as Record<string, unknown>).rawData ??
+    (entity as Record<string, unknown>).data ??
+    {};
+  return createEntity<T>(entity.schemaId, rawData as Record<string, unknown>);
 }
 
 export function serializeEntity(entity: Entity): Entity {
@@ -190,7 +194,7 @@ export function serializeEntity(entity: Entity): Entity {
     ...entity,
     id: entity.id,
     schemaId: entity.schemaId,
-    data: cloneDefaultValue(entity.data),
+    rawData: cloneDefaultValue(entity.rawData),
   } as Entity;
 }
 

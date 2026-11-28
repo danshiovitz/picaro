@@ -8,6 +8,9 @@ export type Item = EntityOf<"item">;
 export type Condition = EntityOf<"condition">;
 export type Hex = EntityOf<"hex">;
 export type Token = EntityOf<"token">;
+export type Faction = EntityOf<"faction">;
+export type FactionAgent = EntityOf<"factionAgent">;
+export type FactionLocation = EntityOf<"factionLocation">;
 export type PlayerEntity = EntityOf<"player">;
 export type PlayerSummary = { id: string; name: string };
 export enum FunctionType {
@@ -85,6 +88,8 @@ export enum EffectType {
   AddTableauCard = "add_tableau_card",
   RefreshTableau = "refresh_tableau",
   Teleport = "teleport",
+  CreateFaction = "create_faction",
+  MoveFaction = "move_faction",
 }
 
 export type EncounterSkillCheck = { name: string; target: number };
@@ -160,6 +165,19 @@ export type Effect =
       radius: number;
       centerHex: string;
       annotatedValue?: AnnotatedValue;
+    }
+  | {
+      type: EffectType.CreateFaction;
+      name: string;
+      strategy: string;
+      level: number;
+      factionId?: string;
+      annotatedValue?: AnnotatedValue;
+    }
+  | {
+      type: EffectType.MoveFaction;
+      factionId: string;
+      annotatedValue?: AnnotatedValue;
     };
 
 export enum TriggerType {
@@ -180,8 +198,10 @@ export type Notification = {
   id: string;
   title: string;
   flavorText?: string;
+  hidden: boolean;
   effects: Effect[];
   implicitEffects: Effect[];
+  dirtyEntityIds: string[];
 };
 
 export type EncounterState = "active" | "lost" | "succeeded" | "critical";
@@ -242,6 +262,7 @@ export type SelectionBase = {
   hexSelection?: { originHex: string; radius: number };
   callbackData?: unknown;
   implicitEffects: Effect[];
+  dirtyEntityIds: string[];
 };
 export type ActiveEncounter = {
   id: string;
@@ -264,6 +285,7 @@ export type ActiveEncounter = {
   skillSource: string[];
   currentSkillChecks: ActiveEncounterSkillCheck[];
   implicitEffects: Effect[];
+  dirtyEntityIds: string[];
 };
 export type ActivityNextActive<
   SelectionT extends SelectionBase = SelectionBase,
