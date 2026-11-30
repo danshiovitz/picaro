@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import {
   ApiState,
+  ActiveEncounter,
   Claim,
   EffectType,
   Effect,
   EncounterTemplate,
+  PotentialReplacement,
   CityEntity,
   Hex,
   Item,
@@ -21,7 +23,6 @@ import {
   SelectionChoice,
   SpecialActionDefinition,
   RuleScope,
-  TableauCard,
   Trigger,
   TriggerType,
   Notification,
@@ -169,6 +170,26 @@ export const terrainEncounterTemplates: Record<string, EncounterTemplate[]> =
 export const generalRewardTypes = Object.values(RewardType) as RewardType[];
 export const generalPenaltyTypes = Object.values(PenaltyType) as PenaltyType[];
 
+function potentialReplacement(
+  title: string,
+  element: string,
+  difficulty_mod: number,
+  skills: string[],
+): PotentialReplacement {
+  return {
+    weight: 25,
+    replacement: {
+      title,
+      element,
+      difficulty_mod,
+      rewards: [RewardType.Gold],
+      criticalRewards: [],
+      penalties: [PenaltyType.Health],
+      skills,
+    },
+  };
+}
+
 export const encounterTemplates: EncounterTemplate[] = [
   {
     title: "Dungeon Raid",
@@ -184,6 +205,18 @@ export const encounterTemplates: EncounterTemplate[] = [
       "Mechanisms",
       "Observation",
       "Acrobatics",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Wandering Sage", "Eldritch", 1, [
+        "Research",
+        "Observation",
+        "Thaumaturgy",
+      ]),
+      potentialReplacement("Parley", "Civilized", 2, [
+        "Charm",
+        "Debate",
+        "Command",
+      ]),
     ],
   },
   {
@@ -201,6 +234,18 @@ export const encounterTemplates: EncounterTemplate[] = [
       "Research",
       "Mesmerism",
     ],
+    potentialReplacements: [
+      potentialReplacement("Dungeon Raid", "Civilized", 0, [
+        "Stealth",
+        "Might",
+        "Observation",
+      ]),
+      potentialReplacement("Wandering Sage", "Eldritch", 1, [
+        "Research",
+        "Forest Lore",
+        "Thaumaturgy",
+      ]),
+    ],
   },
   {
     title: "Wandering Sage",
@@ -216,6 +261,18 @@ export const encounterTemplates: EncounterTemplate[] = [
       "Forest Lore",
       "Spirit Binding",
       "Thaumaturgy",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Dungeon Raid", "Civilized", 0, [
+        "Stealth",
+        "Might",
+        "Mechanisms",
+      ]),
+      potentialReplacement("Parley", "Civilized", 2, [
+        "Charm",
+        "Debate",
+        "Research",
+      ]),
     ],
   },
   {
@@ -453,7 +510,7 @@ export function setApiState(
     entities: entityStore,
     activitiesQueue: new Map<string, PendingActivity[]>(),
     curActivity: new Map<string, PendingActivity>(),
-    tableau: new Map<string, TableauCard[]>(),
+    tableau: new Map<string, ActiveEncounter[]>(),
     lostItems: [],
   };
 }

@@ -10,6 +10,7 @@ import type {
   Condition as CommonCondition,
   EncounterSkillCheck,
   EncounterTemplate,
+  PotentialReplacement,
   Effect,
   GameData as CommonGameData,
   Hex as CommonHex,
@@ -30,8 +31,6 @@ import type {
   AvailableSpecialAction as CommonAvailableSpecialAction,
   SpecialAction as CommonSpecialAction,
   SpecialActionRequest as CommonSpecialActionRequest,
-  TableauCard as CommonTableauCard,
-  TableauData as CommonTableauData,
   Terrain as CommonTerrain,
   Token as CommonToken,
 } from "@common/types.js";
@@ -61,7 +60,12 @@ export {
   FunctionType,
   FunctionParamType,
 } from "@common/types.js";
-export type { EncounterSkillCheck, EncounterTemplate, Effect };
+export type {
+  EncounterSkillCheck,
+  EncounterTemplate,
+  PotentialReplacement,
+  Effect,
+};
 
 export type PlayerEntity = CommonPlayerEntity;
 export type PlayerEntityDto = CommonPlayerEntityDto;
@@ -97,8 +101,6 @@ export type Rule = {
 };
 
 export type ActiveEncounterSkillCheck = CommonActiveEncounterSkillCheck;
-export type TableauCard = CommonTableauCard;
-export type TableauData = CommonTableauData;
 export type SpecialAction = CommonSpecialAction;
 export type AvailableSpecialAction = CommonAvailableSpecialAction;
 export type SelectionChoice = CommonSelectionChoice;
@@ -129,7 +131,7 @@ export type ApiState = {
   entities: EntityStore;
   activitiesQueue: Map<string, PendingActivity[]>;
   curActivity: Map<string, PendingActivity>;
-  tableau: Map<string, TableauCard[]>;
+  tableau: Map<string, ActiveEncounter[]>;
   lostItems: ItemEntity[];
 };
 export type ActivityNextActive = CommonActivityNextActive<SelectionView>;

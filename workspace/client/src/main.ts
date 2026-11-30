@@ -35,6 +35,7 @@ const url = new URL(window.location.href);
 let playerId = url.searchParams.get("player") ?? "";
 const app = document.querySelector("#app")!;
 let activeEncounterId: string | null = null;
+const acknowledgedDisguisedEncounters = new Set<string>();
 
 window.addEventListener("error", (event) => {
   console.error("[client error]", event.error ?? event.message);
@@ -970,7 +971,7 @@ function render(
       .map(([entityId, actions]) => {
         const entity = store.entity(entityId);
         const name = entity?.name ?? entityId;
-        return `<div class="special-action-entity-group"><span class="special-action-entity-name">${esc(name)}</span> ${actions
+        return `<div class="special-action-entity-group"><span class="special-action-entity-name${disabled ? " disabled" : ""}">${esc(name)}</span> ${actions
           .map((action) =>
             renderSpecialActionButton(action, {
               targetHex: player.location,
@@ -1181,7 +1182,7 @@ function render(
       clearPlay();
       return;
     }
-    activeEncounterId = card.tableauId ?? card.id;
+    activeEncounterId = card.id;
     syncTableau(tableauData);
     setActivityPanel(
       `${renderEncounterSummary(card)}${renderActiveEncounterCard(card, player.skills)}${renderEncounterResults(card)}${encounterButtons(card)}`,
@@ -1998,6 +1999,20 @@ function render(
   }
 
   function showActiveEncounter(card: ActiveEncounter) {
+    if (card.disguise && !acknowledgedDisguisedEncounters.has(card.id)) {
+      const disguise = card.disguise;
+      const elementSuffix = disguise.element ? ` (${disguise.element[0]})` : "";
+      setPlay(
+        `<article class="play-card notification-card"><h3>${esc(disguise.title + elementSuffix)}</h3><div class="play-card-body"><p>This encounter is not what it seemed!</p></div></article><div class="notification-controls"><button id="card-ok" class="card-ok" type="button">OK</button></div>`,
+        true,
+      );
+      document.querySelector("#card-ok")?.addEventListener("click", () => {
+        acknowledgedDisguisedEncounters.add(card.id);
+        clearPlay();
+        setEncounterPanel(card);
+      });
+      return;
+    }
     clearPlay();
     setEncounterPanel(card);
   }
@@ -2028,7 +2043,7 @@ function render(
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ encounterId, tableauId: encounterId }),
+          body: JSON.stringify({ encounterId }),
         },
       ),
     );
@@ -2041,7 +2056,7 @@ function render(
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ encounterId, tableauId: encounterId }),
+          body: JSON.stringify({ encounterId }),
         },
       ),
     );
@@ -2055,11 +2070,7 @@ function render(
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              encounterId,
-              tableauId: encounterId,
-              conceding,
-            }),
+            body: JSON.stringify({ encounterId, conceding }),
           },
         ),
       (result) => {

@@ -922,6 +922,11 @@ button {
   font-weight: 700;
 }
 
+.special-action-entity-name.disabled {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+}
+
 .special-action-controls {
   display: flex;
   gap: 10px;

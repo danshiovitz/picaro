@@ -93,6 +93,10 @@ export enum EffectType {
 }
 
 export type EncounterSkillCheck = { name: string; target: number };
+export type PotentialReplacement = {
+  weight: number;
+  replacement: EncounterTemplate;
+};
 export type EncounterTemplate = {
   title: string;
   element: string;
@@ -102,6 +106,7 @@ export type EncounterTemplate = {
   criticalRewards: RewardType[];
   penalties: PenaltyType[];
   skills: string[];
+  potentialReplacements?: PotentialReplacement[];
 };
 
 export type Effect =
@@ -204,14 +209,15 @@ export type Notification = {
   dirtyEntityIds: string[];
 };
 
-export type EncounterState = "active" | "lost" | "succeeded" | "critical";
+export type EncounterState =
+  "tableau" | "active" | "lost" | "succeeded" | "critical";
 export type ActiveEncounterSkillCheck = {
   name: string;
   target: number;
-  roll: number;
-  modifier: AnnotatedValue;
-  total: number;
-  success: boolean;
+  roll?: number;
+  modifier?: AnnotatedValue;
+  total?: number;
+  success?: boolean;
 };
 export type TableauCard = {
   id: string;
@@ -266,8 +272,9 @@ export type SelectionBase = {
 };
 export type ActiveEncounter = {
   id: string;
-  tableauId?: string;
+  disguise?: ActiveEncounter;
   title: string;
+  location: string;
   element: string;
   state: EncounterState;
   successThreshold: number;

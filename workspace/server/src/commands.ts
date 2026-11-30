@@ -23,8 +23,6 @@ import {
   SpecialActionDefinition,
   SpecialActionRequest,
   RuleScope,
-  TableauCard,
-  TableauData,
   CityEntity,
   Entity,
   HexEntity,
@@ -82,7 +80,6 @@ export class RulesViolation extends Error {
 export type TravelRequest = { route: string[] };
 export type EncounterRequest = {
   encounterId: string;
-  tableauId?: string;
   conceding?: boolean;
 };
 
@@ -101,7 +98,7 @@ export function addPlayer(
   let player = createEntity<PlayerEntity>("player", initialData);
   state.entities.add(player);
 
-  const playerTableau: TableauCard[] = [];
+  const playerTableau: ActiveEncounter[] = [];
   fillTableau(playerTableau, encounterTemplates, player);
   state.tableau.set(player.id, playerTableau);
 
@@ -304,7 +301,7 @@ function encounterState(
   return "active" as const;
 }
 
-function randomPenalty(card: TableauCard) {
+function randomPenalty(card: ActiveEncounter) {
   return card.penalties.length > 0 ? getRng().pick(card.penalties) : undefined;
 }
 
@@ -331,46 +328,32 @@ function rollSkillChecks(
   });
 }
 
-function activeEncounterFor(
+function runRound(
   player: PlayerEntity,
-  card: TableauCard,
+  active: ActiveEncounter,
+  initial = false,
 ): ActiveEncounter {
-  const skillChecks = rollSkillChecks(player, card.skillChecks);
-  const numSuccesses = skillChecks.filter((check) => check.success).length;
-  const numFailures = skillChecks.length - numSuccesses;
-  const state = encounterState(
-    numSuccesses,
-    numFailures,
-    card.successThreshold,
-    card.criticalThreshold,
-    card.failureThreshold,
+  const skillTemplates = initial
+    ? active.skillChecks
+    : rollEncounterSkillChecks(active.skillSource, active.difficulty);
+  const skillChecks = rollSkillChecks(player, skillTemplates);
+  if (initial) active.skillChecks = skillChecks;
+  else active.skillChecks.push(...skillChecks);
+  active.currentSkillChecks = skillChecks;
+  active.numSuccesses = active.skillChecks.filter(
+    (check) => check.success,
+  ).length;
+  active.numFailures = active.skillChecks.length - active.numSuccesses;
+  active.state = encounterState(
+    active.numSuccesses,
+    active.numFailures,
+    active.successThreshold,
+    active.criticalThreshold,
+    active.failureThreshold,
   );
-  return {
-    id: card.id,
-    tableauId: card.id,
-    title: card.title,
-    element: card.element,
-    state,
-    successThreshold: card.successThreshold,
-    criticalThreshold: card.criticalThreshold,
-    failureThreshold: card.failureThreshold,
-    difficulty: card.difficulty,
-    qualityMod: card.qualityMod,
-    numSuccesses,
-    numFailures,
-    nextPenalty:
-      state === "active" || state === "succeeded"
-        ? randomPenalty(card)
-        : undefined,
-    rewards: card.rewards,
-    criticalRewards: card.criticalRewards,
-    penalties: card.penalties,
-    skillChecks,
-    skillSource: [...card.skillSource],
-    currentSkillChecks: skillChecks,
-    implicitEffects: [],
-    dirtyEntityIds: [],
-  };
+  if (active.state === "active" || active.state === "succeeded")
+    active.nextPenalty = getRng().pick(active.penalties);
+  return active;
 }
 
 function cloneInventory(inventory: Item[]) {
@@ -1231,9 +1214,8 @@ export function getItem(itemId: string) {
   return state.entities.getById<Item>(itemId);
 }
 
-export function getTableau(player: PlayerEntity): TableauData {
-  const state = getApiState();
-  return { encounters: getPlayerTableau(player) };
+export function getActiveTableau(player: PlayerEntity): ActiveEncounter[] {
+  return getPlayerTableau(player);
 }
 
 export function getSpecialActions(
@@ -1360,7 +1342,7 @@ export function getEntity(player: PlayerEntity) {
 }
 
 function removeEncounterFromTableau(
-  tableau: TableauCard[],
+  tableau: ActiveEncounter[],
   encounterId: string,
 ) {
   const index = tableau.findIndex((card) => card.id === encounterId);
@@ -1489,10 +1471,7 @@ export function travelEntity(
 
     const encounterCard = instantiateEncounterTemplate(template, player);
     encounterCard.location = encounterHex.name;
-    const active = {
-      ...activeEncounterFor(player, encounterCard),
-      tableauId: undefined,
-    };
+    const active = runRound(player, encounterCard, true);
     queueActivity(
       player,
       {
@@ -1548,7 +1527,7 @@ export function runEncounter(
   const tableau = getPlayerTableau(player);
   const encounter = tableau.find((card) => card.id === request.encounterId);
   if (!encounter) throw new RulesViolation("Encounter not found");
-  const active = activeEncounterFor(player, encounter);
+  const active = runRound(player, encounter, true);
   active.implicitEffects = cost;
   // apply the cost here
   applyEffects(player, [], undefined, active.implicitEffects);
@@ -1573,47 +1552,19 @@ export function continueEncounter(
   if (!active) throw new RulesViolation("No active encounter to continue");
   if (active.state !== "active" && active.state !== "succeeded")
     throw new RulesViolation("Encounter cannot be continued");
-  const tableau = getPlayerTableau(player);
-  const tableauEncounter = active.tableauId
-    ? tableau.find((card) => card.id === request.encounterId)
-    : undefined;
-  if (active.tableauId && !tableauEncounter)
-    throw new RulesViolation("Encounter not found in tableau");
   if (active.nextPenalty) {
     active.penalties = [...active.penalties, active.nextPenalty];
     active.nextPenalty = undefined;
   }
-  const nextSkillTemplates = rollEncounterSkillChecks(
-    active.skillSource,
-    active.difficulty,
-  );
-  const nextSkillChecks = rollSkillChecks(player, nextSkillTemplates);
+  runRound(player, active);
   console.log(
-    `[continueEncounter] ${getField(player, "name")} ${active.id} new checks: ${nextSkillChecks
+    `[continueEncounter] ${getField(player, "name")} ${active.id} new checks: ${active.currentSkillChecks
       .map(
         (check) =>
-          `${check.name} vs ${check.target} (roll ${check.roll} + ${check.modifier.finalValue} = ${check.total})`,
+          `${check.name} vs ${check.target} (roll ${check.roll} + ${check.modifier!.finalValue} = ${check.total})`,
       )
       .join("; ")}`,
   );
-  active.skillChecks.push(...nextSkillChecks);
-  active.currentSkillChecks = nextSkillChecks;
-  active.numSuccesses = active.skillChecks.filter(
-    (check) => check.success,
-  ).length;
-  active.numFailures = active.skillChecks.length - active.numSuccesses;
-  active.state = encounterState(
-    active.numSuccesses,
-    active.numFailures,
-    active.successThreshold,
-    active.criticalThreshold,
-    active.failureThreshold,
-  );
-  if (active.state === "active" || active.state === "succeeded") {
-    active.nextPenalty = tableauEncounter
-      ? randomPenalty(tableauEncounter)
-      : randomPenalty({ penalties: active.penalties } as TableauCard);
-  }
 }
 
 export function finishEncounter(
@@ -1621,15 +1572,11 @@ export function finishEncounter(
   request: EncounterRequest & { conceding?: boolean },
 ): void {
   const state = getApiState();
-  const encounterId = request.tableauId ?? request.encounterId;
+  const encounterId = request.encounterId;
   const active = fetchNextActivityExpectingEncounter(player, encounterId);
   if (!active) throw new RulesViolation("Encounter not found");
   const tableau = getPlayerTableau(player);
-  const tableauEncounter = active.tableauId
-    ? tableau.find((card) => card.id === request.encounterId)
-    : undefined;
-  if (active.tableauId && !tableauEncounter)
-    throw new RulesViolation("Encounter not found in tableau");
+  const tableauEncounter = tableau.find((card) => card.id === active.id);
   if (request.conceding) {
     active.state = "lost";
     active.nextPenalty = undefined;
@@ -1644,7 +1591,7 @@ export function finishEncounter(
 }
 
 export function fillTableau(
-  tableau: TableauCard[],
+  tableau: ActiveEncounter[],
   templates: EncounterTemplate[],
   player: PlayerEntity,
   qualityMods: (number | undefined)[] = [],

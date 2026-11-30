@@ -6,7 +6,7 @@ import {
   Hex,
   PlayerEntity,
   Region,
-  TableauCard,
+  ActiveEncounter,
   ValueType,
 } from "./types.js";
 import {
@@ -69,7 +69,7 @@ export function instantiateEncounterTemplate(
   template: EncounterTemplate,
   player: PlayerEntity,
   qualityModOverride: number | undefined = undefined,
-): TableauCard {
+): ActiveEncounter {
   const state = getApiState();
   const nearbyHexes = hexesNearPlayer(player);
   const skillSource = template.skills.length > 0 ? template.skills : skillNames;
@@ -88,7 +88,8 @@ export function instantiateEncounterTemplate(
   const successThreshold = 2;
   const criticalThreshold = 3;
   const failureThreshold = 3;
-  return {
+  const skillChecks = rollEncounterSkillChecks(skillSource, difficulty);
+  const encounter: ActiveEncounter = {
     id: randomUUID(),
     title: template.title,
     element:
@@ -99,6 +100,9 @@ export function instantiateEncounterTemplate(
     successThreshold,
     criticalThreshold,
     failureThreshold,
+    numSuccesses: 0,
+    numFailures: 0,
+    state: "tableau",
     rewards: pickTemplateOrGeneral(template.rewards, generalRewardTypes),
     criticalRewards: pickTemplateOrGeneral(
       template.criticalRewards,
@@ -106,6 +110,29 @@ export function instantiateEncounterTemplate(
     ),
     penalties: pickTemplateOrGeneral(template.penalties, generalPenaltyTypes),
     skillSource: [...skillSource],
-    skillChecks: rollEncounterSkillChecks(skillSource, difficulty),
+    skillChecks,
+    currentSkillChecks: skillChecks,
+    implicitEffects: [],
+    dirtyEntityIds: [],
   };
+
+  const replacements = template.potentialReplacements ?? [];
+  if (replacements.length > 0) {
+    const roll = getRng().range(1, 100);
+    let boundary = 0;
+    for (const potential of replacements) {
+      boundary += potential.weight;
+      if (roll <= boundary) {
+        const replacement = instantiateEncounterTemplate(
+          potential.replacement,
+          player,
+          qualityModOverride,
+        );
+        replacement.id = encounter.id;
+        replacement.disguise = encounter;
+        return replacement;
+      }
+    }
+  }
+  return encounter;
 }

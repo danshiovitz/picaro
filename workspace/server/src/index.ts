@@ -1,4 +1,5 @@
 import http from "node:http";
+import type { TableauCard } from "@common/types.js";
 
 import {
   ActiveEncounter,
@@ -9,7 +10,6 @@ import {
   PendingActivity,
   PlayerEntity,
   Selection,
-  TableauCard,
   FunctionParamType,
   FunctionType,
 } from "./types.js";
@@ -37,7 +37,7 @@ import {
   getHexes,
   getRegions,
   getSpecialActions,
-  getTableau,
+  getActiveTableau,
   getTerrain,
   getItem,
   initSystemFunctions,
@@ -161,6 +161,33 @@ setApiState(hexes, regions, entityStore);
 initSystemFunctions();
 addPlayers();
 
+function getTableau(player: PlayerEntity) {
+  return {
+    encounters: getActiveTableau(player).map((encounter): TableauCard => {
+      const visible = encounter.disguise ?? encounter;
+      return {
+        id: encounter.id,
+        title: visible.title,
+        element: visible.element,
+        location: visible.location,
+        difficulty: visible.difficulty,
+        qualityMod: visible.qualityMod,
+        successThreshold: visible.successThreshold,
+        criticalThreshold: visible.criticalThreshold,
+        failureThreshold: visible.failureThreshold,
+        rewards: visible.rewards,
+        criticalRewards: visible.criticalRewards,
+        penalties: visible.penalties,
+        skillSource: visible.skillSource,
+        skillChecks: visible.skillChecks.map(({ name, target }) => ({
+          name,
+          target,
+        })),
+      };
+    }),
+  };
+}
+
 function sendJson(res: http.ServerResponse, status: number, data: unknown) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -254,26 +281,16 @@ const server = http.createServer(async (req, res) => {
         scoutEntity(player);
       else if (req.method === "POST" && action === "run_encounter") {
         const body = await readJson(req);
-        const request = {
-          encounterId: String(body?.encounterId ?? ""),
-          tableauId:
-            typeof body?.tableauId === "string" ? body.tableauId : undefined,
-        };
+        const request = { encounterId: String(body?.encounterId ?? "") };
         runEncounter(player, request);
       } else if (req.method === "POST" && action === "continue_encounter") {
         const body = await readJson(req);
-        const request = {
-          encounterId: String(body?.encounterId ?? ""),
-          tableauId:
-            typeof body?.tableauId === "string" ? body.tableauId : undefined,
-        };
+        const request = { encounterId: String(body?.encounterId ?? "") };
         continueEncounter(player, request);
       } else if (req.method === "POST" && action === "finish_encounter") {
         const body = await readJson(req);
         const request = {
           encounterId: String(body?.encounterId ?? ""),
-          tableauId:
-            typeof body?.tableauId === "string" ? body.tableauId : undefined,
           conceding: Boolean(body?.conceding),
         };
         finishEncounter(player, request);
