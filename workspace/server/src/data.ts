@@ -15,6 +15,7 @@ import {
   PenaltyType,
   PendingActivity,
   PlayerEntity,
+  JobData,
   Region,
   RewardType,
   Rule,
@@ -167,6 +168,8 @@ export const terrainEncounterTemplates: Record<string, EncounterTemplate[]> =
     ]),
   );
 
+export const defaultReputation = 3;
+
 export const generalRewardTypes = Object.values(RewardType) as RewardType[];
 export const generalPenaltyTypes = Object.values(PenaltyType) as PenaltyType[];
 
@@ -190,7 +193,7 @@ function potentialReplacement(
   };
 }
 
-export const encounterTemplates: EncounterTemplate[] = [
+const adventurerEncounterTemplates: EncounterTemplate[] = [
   {
     title: "Dungeon Raid",
     element: "Civilized",
@@ -324,6 +327,411 @@ export const encounterTemplates: EncounterTemplate[] = [
     ],
   },
 ];
+
+const pirateEncounterTemplates: EncounterTemplate[] = [
+  {
+    title: "Merchant Raid",
+    element: "Civilized",
+    difficulty_mod: 0,
+    rewards: [RewardType.Gold],
+    criticalRewards: [RewardType.Gold],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Stealth",
+      "Endurance",
+      "Might",
+      "Mechanisms",
+      "Observation",
+      "Acrobatics",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Wandering Sage", "Eldritch", 1, [
+        "Research",
+        "Observation",
+        "Thaumaturgy",
+      ]),
+      potentialReplacement("Parley", "Civilized", 2, [
+        "Charm",
+        "Debate",
+        "Command",
+      ]),
+    ],
+  },
+  {
+    title: "Rival Crew",
+    element: "Civilized",
+    difficulty_mod: 2,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Charm",
+      "Debate",
+      "Command",
+      "Observation",
+      "Research",
+      "Mesmerism",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Pirate Brawl", "Civilized", 0, [
+        "Stealth",
+        "Might",
+        "Observation",
+      ]),
+      potentialReplacement("Cursed Crew", "Eldritch", 1, [
+        "Research",
+        "Forest Lore",
+        "Thaumaturgy",
+      ]),
+    ],
+  },
+  {
+    title: "Tavern Rumors",
+    element: "Eldritch",
+    difficulty_mod: 1,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Research",
+      "Observation",
+      "Arctic Lore",
+      "Forest Lore",
+      "Spirit Binding",
+      "Thaumaturgy",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Merchant Raid", "Civilized", 0, [
+        "Stealth",
+        "Might",
+        "Mechanisms",
+      ]),
+      potentialReplacement("Rival Crew", "Civilized", 2, [
+        "Charm",
+        "Debate",
+        "Research",
+      ]),
+    ],
+  },
+  {
+    title: "Navy Ambush",
+    element: "Savage",
+    difficulty_mod: 1,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Brutal Fighting",
+      "Climb",
+      "Pickpocket",
+      "Speed",
+      "Throw",
+      "Ride",
+    ],
+  },
+  {
+    title: "Ghost Ship",
+    element: "Eldritch",
+    difficulty_mod: 2,
+    rewards: [RewardType.FreeXp],
+    criticalRewards: [RewardType.Gold],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Architecture",
+      "Appraisal",
+      "Mechanisms",
+      "Research",
+      "Observation",
+      "Navigation",
+    ],
+  },
+  {
+    title: "Pirate Court",
+    element: "Civilized",
+    difficulty_mod: 1,
+    rewards: [RewardType.ControlledTeleport],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Charm",
+      "Carousing",
+      "Debate",
+      "Command",
+      "Mesmerism",
+      "Appraisal",
+    ],
+  },
+];
+
+const captainEncounterTemplates: EncounterTemplate[] = [
+  {
+    title: "Organized Raid",
+    element: "Civilized",
+    difficulty_mod: 0,
+    rewards: [RewardType.Gold],
+    criticalRewards: [RewardType.Gold],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Stealth",
+      "Endurance",
+      "Might",
+      "Mechanisms",
+      "Observation",
+      "Acrobatics",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Wandering Court of Sages", "Eldritch", 1, [
+        "Research",
+        "Observation",
+        "Thaumaturgy",
+      ]),
+      potentialReplacement("Diplomatic Negotiation", "Civilized", 2, [
+        "Charm",
+        "Debate",
+        "Command",
+      ]),
+    ],
+  },
+  {
+    title: "Diplomatic Negotiation",
+    element: "Civilized",
+    difficulty_mod: 2,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Charm",
+      "Debate",
+      "Command",
+      "Observation",
+      "Research",
+      "Mesmerism",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Organized Raid", "Civilized", 0, [
+        "Stealth",
+        "Might",
+        "Observation",
+      ]),
+      potentialReplacement("Wandering Court of Sages", "Eldritch", 1, [
+        "Research",
+        "Forest Lore",
+        "Thaumaturgy",
+      ]),
+    ],
+  },
+  {
+    title: "Wandering Court of Sages",
+    element: "Eldritch",
+    difficulty_mod: 1,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Research",
+      "Observation",
+      "Arctic Lore",
+      "Forest Lore",
+      "Spirit Binding",
+      "Thaumaturgy",
+    ],
+    potentialReplacements: [
+      potentialReplacement("Organized Raid", "Civilized", 0, [
+        "Stealth",
+        "Might",
+        "Mechanisms",
+      ]),
+      potentialReplacement("Diplomatic Negotiation", "Civilized", 2, [
+        "Charm",
+        "Debate",
+        "Research",
+      ]),
+    ],
+  },
+  {
+    title: "Battle Goes Wrong",
+    element: "Savage",
+    difficulty_mod: 1,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Brutal Fighting",
+      "Climb",
+      "Pickpocket",
+      "Speed",
+      "Throw",
+      "Ride",
+    ],
+  },
+  {
+    title: "Path to Ancient Ruins",
+    element: "Eldritch",
+    difficulty_mod: 2,
+    rewards: [RewardType.FreeXp],
+    criticalRewards: [RewardType.Gold],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Architecture",
+      "Appraisal",
+      "Mechanisms",
+      "Research",
+      "Observation",
+      "Navigation",
+    ],
+  },
+  {
+    title: "Political Intrigue",
+    element: "Civilized",
+    difficulty_mod: 1,
+    rewards: [RewardType.ControlledTeleport],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Charm",
+      "Carousing",
+      "Debate",
+      "Command",
+      "Mesmerism",
+      "Appraisal",
+    ],
+  },
+];
+
+const slaveEncounterTemplates: EncounterTemplate[] = [
+  {
+    title: "Push Big Wheel",
+    element: "Civilized",
+    difficulty_mod: 0,
+    rewards: [RewardType.Gold],
+    criticalRewards: [RewardType.Gold],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Stealth",
+      "Endurance",
+      "Might",
+      "Mechanisms",
+      "Observation",
+      "Acrobatics",
+    ],
+  },
+  {
+    title: "Gambling At Night",
+    element: "Civilized",
+    difficulty_mod: 2,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Charm",
+      "Debate",
+      "Command",
+      "Observation",
+      "Research",
+      "Mesmerism",
+    ],
+  },
+  {
+    title: "Weird Rumors",
+    element: "Eldritch",
+    difficulty_mod: 1,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Research",
+      "Observation",
+      "Arctic Lore",
+      "Forest Lore",
+      "Spirit Binding",
+      "Thaumaturgy",
+    ],
+  },
+  {
+    title: "Beating",
+    element: "Savage",
+    difficulty_mod: 1,
+    rewards: [RewardType.Gold],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Brutal Fighting",
+      "Climb",
+      "Pickpocket",
+      "Speed",
+      "Throw",
+      "Ride",
+    ],
+  },
+  {
+    title: "Dreams",
+    element: "Eldritch",
+    difficulty_mod: 2,
+    rewards: [RewardType.FreeXp],
+    criticalRewards: [RewardType.Gold],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Architecture",
+      "Appraisal",
+      "Mechanisms",
+      "Research",
+      "Observation",
+      "Navigation",
+    ],
+  },
+  {
+    title: "Ditch Digging",
+    element: "Civilized",
+    difficulty_mod: 1,
+    rewards: [RewardType.ControlledTeleport],
+    criticalRewards: [],
+    penalties: [PenaltyType.Health],
+    skills: [
+      "Charm",
+      "Carousing",
+      "Debate",
+      "Command",
+      "Mesmerism",
+      "Appraisal",
+    ],
+  },
+];
+
+export const jobs = new Map(
+  [
+    {
+      name: "Adventurer",
+      tier: 1,
+      encounterTemplates: adventurerEncounterTemplates,
+    },
+    {
+      name: "Pirate",
+      tier: 1,
+      encounterTemplates: pirateEncounterTemplates,
+    },
+    {
+      name: "Captain",
+      tier: 2,
+      encounterTemplates: captainEncounterTemplates,
+    },
+    {
+      name: "Slave",
+      tier: 0,
+      encounterTemplates: slaveEncounterTemplates,
+    },
+  ].map((jd) => [jd.name, jd]),
+);
+
+export function getAllJobNameTiers() {
+  return [...jobs.values()].map((j) => ({ name: j.name, tier: j.tier }));
+}
+
+export function encounterTemplatesForPlayer(player: PlayerEntity) {
+  return (
+    jobs.get(getField(player, "job"))?.encounterTemplates ??
+    jobs.get("Adventurer")!.encounterTemplates
+  );
+}
 
 export function makeEmptySkills() {
   return Object.fromEntries(skillNames.map((skill) => [skill, 0] as const));
@@ -710,12 +1118,6 @@ registerFunction(
   [FunctionParamType.Player, FunctionParamType.Item],
 );
 registerFunction(
-  "special-wish-availability",
-  FunctionType.SpecialActionAvailability,
-  () => true,
-  [FunctionParamType.Player],
-);
-registerFunction(
   "special-wish-execute",
   FunctionType.SpecialActionExecute,
   (player) => {
@@ -748,12 +1150,6 @@ registerFunction(
   [FunctionParamType.Player],
 );
 registerFunction(
-  "special-dark-omen-availability",
-  FunctionType.SpecialActionAvailability,
-  () => true,
-  [FunctionParamType.Player],
-);
-registerFunction(
   "special-dark-omen-execute",
   FunctionType.SpecialActionExecute,
   () => [
@@ -767,7 +1163,7 @@ registerFunction(
   [FunctionParamType.Player],
 );
 registerFunction(
-  "special-dark-tidings-availability",
+  "special-availability-true",
   FunctionType.SpecialActionAvailability,
   () => true,
   [FunctionParamType.Player],
@@ -776,6 +1172,12 @@ registerFunction(
   "special-dark-tidings-execute",
   FunctionType.SpecialActionExecute,
   () => [{ type: EffectType.MoveFaction, factionId: "any" }],
+  [FunctionParamType.Player],
+);
+registerFunction(
+  "special-career-change-execute",
+  FunctionType.SpecialActionExecute,
+  () => [{ type: EffectType.ChangeJob }],
   [FunctionParamType.Player],
 );
 registerFunction(
@@ -878,13 +1280,14 @@ registerFunction(
   [FunctionParamType.Player],
 );
 
-addTrigger({
-  id: "trigger-wasting-disease",
-  name: "Wasting Disease",
-  priority: 0,
-  type: TriggerType.EndOfTurn,
-  callback: "trigger-wasting-disease",
-});
+// Disable for now, it's extra steps in the UI
+// addTrigger({
+//   id: "trigger-wasting-disease",
+//   name: "Wasting Disease",
+//   priority: 0,
+//   type: TriggerType.EndOfTurn,
+//   callback: "trigger-wasting-disease",
+// });
 addTrigger({
   id: "trigger-discard-excess-items",
   name: "Discard Excess Items",
@@ -932,7 +1335,7 @@ export const specialActions: SpecialActionDefinition[] = [
     name: "Wish",
     type: RuleScope.General,
     cost: [],
-    availability: "special-wish-availability",
+    availability: "special-availability-true",
     execute: "special-wish-execute",
   },
   {
@@ -940,7 +1343,7 @@ export const specialActions: SpecialActionDefinition[] = [
     name: "Dark Omen",
     type: RuleScope.General,
     cost: [],
-    availability: "special-dark-omen-availability",
+    availability: "special-availability-true",
     execute: "special-dark-omen-execute",
   },
   {
@@ -948,7 +1351,15 @@ export const specialActions: SpecialActionDefinition[] = [
     name: "Dark Tidings",
     type: RuleScope.General,
     cost: [],
-    availability: "special-dark-tidings-availability",
+    availability: "special-availability-true",
     execute: "special-dark-tidings-execute",
+  },
+  {
+    id: "career-change",
+    name: "Career Change",
+    type: RuleScope.General,
+    cost: [],
+    availability: "special-availability-true",
+    execute: "special-career-change-execute",
   },
 ];

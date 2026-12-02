@@ -62,6 +62,7 @@ export enum RewardType {
   ControlledTeleport = "controlled_teleport",
   GainItem = "gain_item",
   QualityEncounter = "quality_encounter",
+  JobUpgrade = "job_upgrade",
 }
 export enum PenaltyType {
   Gold = "gold",
@@ -71,6 +72,7 @@ export enum PenaltyType {
   Resource = "resource",
   RemoveItem = "remove_item",
   RandomTeleport = "random_teleport",
+  JobDowngrade = "job_downgrade",
 }
 export enum EffectType {
   Gold = "gold",
@@ -90,6 +92,7 @@ export enum EffectType {
   Teleport = "teleport",
   CreateFaction = "create_faction",
   MoveFaction = "move_faction",
+  ChangeJob = "change_job",
 }
 
 export type EncounterSkillCheck = { name: string; target: number };
@@ -141,29 +144,24 @@ export type Effect =
   | {
       type: EffectType.RemoveItems;
       itemIds: string[];
-      annotatedValue?: AnnotatedValue;
     }
   | {
       type: EffectType.GainRandomItem;
       quality: number;
       itemId?: string;
-      annotatedValue?: AnnotatedValue;
     }
   | {
       type: EffectType.RemoveRandomItem;
       itemId?: string;
-      annotatedValue?: AnnotatedValue;
     }
   | {
       type: EffectType.AddTableauCard;
       encounterTemplate?: EncounterTemplate;
       qualityMod?: number;
-      annotatedValue?: AnnotatedValue;
     }
   | {
       type: EffectType.RefreshTableau;
       qualityMods?: number[];
-      annotatedValue?: AnnotatedValue;
     }
   | {
       type: EffectType.Teleport;
@@ -177,12 +175,15 @@ export type Effect =
       strategy: string;
       level: number;
       factionId?: string;
-      annotatedValue?: AnnotatedValue;
     }
   | {
       type: EffectType.MoveFaction;
       factionId: string;
-      annotatedValue?: AnnotatedValue;
+    }
+  | {
+      type: EffectType.ChangeJob;
+      name?: string;
+      tierModifier?: number;
     };
 
 export enum TriggerType {

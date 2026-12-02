@@ -191,6 +191,8 @@ function labelForType(type: string) {
   if (type === RewardType.GainItem || type === PenaltyType.RemoveItem)
     return "Item";
   if (type === RewardType.QualityEncounter) return "Encounter";
+  if (type === RewardType.JobUpgrade || type === PenaltyType.JobDowngrade)
+    return "Job";
   return type[0].toUpperCase() + type.slice(1);
 }
 
@@ -241,6 +243,7 @@ function effectLabel(effect: Effect) {
   if (effect.type === EffectType.CreateFaction)
     return `Create faction: ${effect.name}`;
   if (effect.type === EffectType.MoveFaction) return "Advance a faction";
+  if (effect.type === EffectType.ChangeJob) return "Change job";
   return labelForType(effect.type);
 }
 
@@ -256,7 +259,8 @@ function formatEffects(effects: Effect[]) {
           effect.type === EffectType.AddTableauCard ||
           effect.type === EffectType.RefreshTableau ||
           effect.type === EffectType.CreateFaction ||
-          effect.type === EffectType.MoveFaction
+          effect.type === EffectType.MoveFaction ||
+          effect.type === EffectType.ChangeJob
             ? effectLabel(effect)
             : `${effect.annotatedValue?.finalValue ?? effect.amount} ${effectLabel(effect)}`,
         )
@@ -301,6 +305,7 @@ function canAffordEffects(player: PlayerEntity, effects: Effect[]) {
       case EffectType.RefreshTableau:
       case EffectType.ControlledTeleport:
       case EffectType.Teleport:
+      case EffectType.ChangeJob:
         return true;
     }
   });
@@ -1341,6 +1346,7 @@ function render(
       "schemaId",
       "data",
       "name",
+      "job",
       "icon",
       "curHealth",
       "maxHealth",
@@ -1371,7 +1377,7 @@ function render(
   }
 
   function renderPlayerSummaryHtml(targetPlayer: PlayerEntity) {
-    return `<div class="summary-basic"><div><dd>${esc(targetPlayer.name)}</dd></div><div><dt>Location</dt><dd>${renderHexLink(targetPlayer.location)}</dd></div><div><dt>Health</dt><dd>${targetPlayer.curHealth}/${renderEntityValue(targetPlayer.maxHealth)}</dd></div><div><dt>Luck</dt><dd>${targetPlayer.curLuck}/${renderEntityValue(targetPlayer.maxLuck)}</dd></div><div><dt>Speed</dt><dd>${renderEntityValue(targetPlayer.speed)}</dd></div><div><dt>Gold</dt><dd>${targetPlayer.gold}</dd></div><div><dt>Reputation</dt><dd>${targetPlayer.reputation}</dd></div><div><dt>Turns</dt><dd>${targetPlayer.turns}</dd></div></div>${renderSummarySection("resources", "Resources", `<label class="skills-filter"><input type="checkbox" data-hide-zero-resources${hideZeroResources ? " checked" : ""}/> hide 0 resources</label>${renderResources(targetPlayer.resources)}`)}${renderSummarySection("inventory", "Inventory", renderInventory(targetPlayer.inventory))}${renderSummarySection("conditions", "Conditions", renderConditions(targetPlayer.conditions))}${renderSummarySection("skills", "Skills", `<label class="skills-filter"><input type="checkbox" data-hide-zero-skills${hideZeroSkills ? " checked" : ""}/> hide 0 skills</label>${renderSkills(targetPlayer.skills, targetPlayer.skill_xp)}`)}${renderSummarySection("extraFields", "Additional Fields", renderExtraFields(targetPlayer))}`;
+    return `<div class="summary-basic"><div><dd>${esc(targetPlayer.name)}</dd></div><div><dt>Location</dt><dd>${renderHexLink(targetPlayer.location)}</dd></div><div><dt>Job</dt><dd>${esc(targetPlayer.job)}</dd></div><div><dt>Health</dt><dd>${targetPlayer.curHealth}/${renderEntityValue(targetPlayer.maxHealth)}</dd></div><div><dt>Luck</dt><dd>${targetPlayer.curLuck}/${renderEntityValue(targetPlayer.maxLuck)}</dd></div><div><dt>Speed</dt><dd>${renderEntityValue(targetPlayer.speed)}</dd></div><div><dt>Gold</dt><dd>${targetPlayer.gold}</dd></div><div><dt>Reputation</dt><dd>${targetPlayer.reputation}</dd></div><div><dt>Turns</dt><dd>${targetPlayer.turns}</dd></div></div>${renderSummarySection("resources", "Resources", `<label class="skills-filter"><input type="checkbox" data-hide-zero-resources${hideZeroResources ? " checked" : ""}/> hide 0 resources</label>${renderResources(targetPlayer.resources)}`)}${renderSummarySection("inventory", "Inventory", renderInventory(targetPlayer.inventory))}${renderSummarySection("conditions", "Conditions", renderConditions(targetPlayer.conditions))}${renderSummarySection("skills", "Skills", `<label class="skills-filter"><input type="checkbox" data-hide-zero-skills${hideZeroSkills ? " checked" : ""}/> hide 0 skills</label>${renderSkills(targetPlayer.skills, targetPlayer.skill_xp)}`)}${renderSummarySection("extraFields", "Additional Fields", renderExtraFields(targetPlayer))}`;
   }
 
   function bindPlayerSummaryControls(root: HTMLElement, rerender: () => void) {

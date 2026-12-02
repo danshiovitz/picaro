@@ -68,6 +68,10 @@ export type {
 };
 
 export type PlayerEntity = CommonPlayerEntity;
+export type JobData = {
+  name: string;
+  encounterTemplates: EncounterTemplate[];
+};
 export type PlayerEntityDto = CommonPlayerEntityDto;
 export type AnnotatedValue = CommonAnnotatedValue;
 export type SingleValueEntry = CommonSingleValueEntry;

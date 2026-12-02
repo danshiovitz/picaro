@@ -39,7 +39,7 @@ import { hexDistance } from "@common/hexmap.js";
 import {
   terrainSpecs,
   claims,
-  encounterTemplates,
+  encounterTemplatesForPlayer,
   resourceTypes,
   elementTypes,
   skillNames,
@@ -50,6 +50,8 @@ import {
   registerFunction,
   moveToken,
   nearbyEntitiesForPlayer,
+  getAllJobNameTiers,
+  defaultReputation,
 } from "./data.js";
 import {
   factionAct,
@@ -57,6 +59,7 @@ import {
   type FactionEntity,
 } from "./factions.js";
 import {
+  difficultySwing,
   instantiateEncounterTemplate,
   rollEncounterSkillChecks,
 } from "./encounter.js";
@@ -99,7 +102,7 @@ export function addPlayer(
   state.entities.add(player);
 
   const playerTableau: ActiveEncounter[] = [];
-  fillTableau(playerTableau, encounterTemplates, player);
+  fillTableau(playerTableau, encounterTemplatesForPlayer(player), player);
   state.tableau.set(player.id, playerTableau);
 
   moveToken(player.id, "", location);
@@ -624,6 +627,10 @@ function removeRandomItem(player: PlayerEntity) {
   return item;
 }
 
+function adjustJob(player: PlayerEntity, jobName: string) {
+  setField(player, "job", jobName);
+}
+
 function canAfford(player: PlayerEntity, cost: Effect[]) {
   for (const effect of cost) {
     switch (effect.type) {
@@ -677,6 +684,7 @@ function canAfford(player: PlayerEntity, cost: Effect[]) {
       case EffectType.Teleport:
       case EffectType.CreateFaction:
       case EffectType.MoveFaction:
+      case EffectType.ChangeJob:
         return true;
     }
   }
@@ -688,17 +696,37 @@ function adjustSkillXp(player: PlayerEntity, skill: string, amount: number) {
   getField(player, "skill_xp")[skill] = Math.max(0, current + amount);
 }
 
+function pickRandomOtherJob(currentJob: string, tierMod?: number) {
+  const jobs = getAllJobNameTiers();
+  const currentTier = jobs.find((job) => job.name === currentJob)?.tier ?? 0;
+  const targetTier = currentTier + (tierMod ?? 0);
+  const otherJobs = jobs.filter((job) => job.name !== currentJob);
+  const minDistance = Math.min(
+    ...otherJobs.map((job) => Math.abs(job.tier - targetTier)),
+  );
+  const choices = otherJobs
+    .filter((job) => Math.abs(job.tier - targetTier) === minDistance)
+    .map((job) => job.name);
+  return getRng().pick(choices);
+}
+
 export function applyEffects(
   player: PlayerEntity,
-  effects: Effect[],
+  inEffects: Effect[],
   maybeNotif: Notification | undefined,
-  implicitEffects: Effect[] = [],
+  inImplicitEffects: Effect[] = [],
   phaseMod: number = 0,
 ) {
   const state = getApiState();
   const frontQueue: PendingActivity[] = [];
   const dirtyEntityIds = new Set<string>();
-  for (const effect of effects.concat(implicitEffects)) {
+
+  const effects: Effect[] = [];
+  const implicitEffects: Effect[] = [];
+
+  function applyOne(effect: Effect, outEffects: Effect[]) {
+    let extraEffects: Effect[] = [];
+
     switch (effect.type) {
       case EffectType.FreeXp:
         frontQueue.push({
@@ -780,7 +808,8 @@ export function applyEffects(
       case EffectType.AddTableauCard: {
         const tableau = getPlayerTableau(player);
         const template =
-          effect.encounterTemplate ?? getRng().pick(encounterTemplates);
+          effect.encounterTemplate ??
+          getRng().pick(encounterTemplatesForPlayer(player));
         tableau.push(
           instantiateEncounterTemplate(template, player, effect.qualityMod),
         );
@@ -794,7 +823,12 @@ export function applyEffects(
           qmOverrides.push(undefined);
         }
         qmOverrides = getRng().shuffle(qmOverrides);
-        fillTableau(tableau, encounterTemplates, player, qmOverrides);
+        fillTableau(
+          tableau,
+          encounterTemplatesForPlayer(player),
+          player,
+          qmOverrides,
+        );
         break;
       }
       case EffectType.CreateFaction: {
@@ -824,7 +858,40 @@ export function applyEffects(
         dirtyEntityIds.add(factionId);
         break;
       }
+      case EffectType.ChangeJob: {
+        if (effect.name === undefined) {
+          effect.name = pickRandomOtherJob(player.job, effect.tierModifier);
+        }
+        adjustJob(player, effect.name!);
+        // reset tableau for new job
+        extraEffects.push({ type: EffectType.RefreshTableau });
+        // remove all items
+        const itemIds = (player.inventory as Item[]).map((item) => item.id);
+        if (itemIds.length > 0) {
+          extraEffects.push({ type: EffectType.RemoveItems, itemIds });
+        }
+        // reset reputation
+        if (player.reputation != defaultReputation) {
+          const repMod = defaultReputation - player.reputation;
+          extraEffects.push({ type: EffectType.Reputation, amount: repMod });
+        }
+        break;
+      }
     }
+
+    outEffects.push(effect);
+
+    for (const extraEffect of extraEffects) {
+      applyOne(extraEffect, outEffects);
+    }
+  }
+
+  for (const effect of inEffects) {
+    applyOne(effect, effects);
+  }
+
+  for (const effect of inImplicitEffects) {
+    applyOne(effect, implicitEffects);
   }
 
   if (maybeNotif && (effects.length > 0 || implicitEffects.length > 0)) {
@@ -1118,6 +1185,13 @@ function computeReward(rewardType: RewardType, quality: number): Effect[] {
           qualityMod: 3,
         },
       ];
+    case RewardType.JobUpgrade:
+      return [
+        {
+          type: EffectType.ChangeJob,
+          tierModifier: 1,
+        },
+      ];
   }
 }
 
@@ -1186,6 +1260,13 @@ function computePenalty(
           type: EffectType.Teleport,
           centerHex: getField(player, "location"),
           radius: numFailures * 2,
+        },
+      ];
+    case PenaltyType.JobDowngrade:
+      return [
+        {
+          type: EffectType.ChangeJob,
+          tierModifier: -1,
         },
       ];
   }
@@ -1351,6 +1432,35 @@ function removeEncounterFromTableau(
   return true;
 }
 
+function queueEncounterActivity(
+  player: PlayerEntity,
+  encounter: Omit<
+    ActiveEncounter,
+    "id" | "state" | "numSuccesses" | "numFailures" | "nextPenalty"
+  >,
+) {
+  const queuedEncounter = runRound(
+    player,
+    {
+      id: randomUUID(),
+      state: "tableau",
+      numSuccesses: 0,
+      numFailures: 0,
+      nextPenalty: undefined,
+      ...encounter,
+    },
+    true,
+  );
+  queueActivity(
+    player,
+    {
+      type: "encounter",
+      encounter: queuedEncounter,
+    },
+    1,
+  );
+}
+
 function endTurn(player: PlayerEntity) {
   const state = getApiState();
   console.log(
@@ -1382,7 +1492,7 @@ function endTurn(player: PlayerEntity) {
   }
   const nextTableau = getPlayerTableau(player);
   const beforeFill = nextTableau.length;
-  fillTableau(nextTableau, encounterTemplates, player);
+  fillTableau(nextTableau, encounterTemplatesForPlayer(player), player);
   if (nextTableau.length !== beforeFill) changed = true;
   evalTriggers(TriggerType.EndOfTurn, player);
   return changed;
@@ -1452,8 +1562,9 @@ export function travelEntity(
     : undefined;
   if (encounterHex) {
     const templates = encounterHex
-      ? (terrainEncounterTemplates[encounterHex.terrain] ?? encounterTemplates)
-      : encounterTemplates;
+      ? (terrainEncounterTemplates[encounterHex.terrain] ??
+        encounterTemplatesForPlayer(player))
+      : encounterTemplatesForPlayer(player);
     const template = getRng().pick(templates);
     let effects: Effect[] = [];
     let implicitEffects = cost.concat([
@@ -1571,7 +1682,6 @@ export function finishEncounter(
   player: PlayerEntity,
   request: EncounterRequest & { conceding?: boolean },
 ): void {
-  const state = getApiState();
   const encounterId = request.encounterId;
   const active = fetchNextActivityExpectingEncounter(player, encounterId);
   if (!active) throw new RulesViolation("Encounter not found");
@@ -1583,6 +1693,58 @@ export function finishEncounter(
   }
   const effects = computeEncounterEffects(player, active);
   applyEffects(player, effects, makeNotification("Encounter Results"));
+
+  const reputation = getField(player, "reputation");
+  const gotReward =
+    active.state !== "lost" &&
+    (active.rewards.length > 0 ||
+      (active.state === "critical" && active.criticalRewards.length > 0));
+  if (
+    active.state === "lost" &&
+    reputation < defaultReputation &&
+    getRng().next() < 0.25
+  ) {
+    const difficulty = 9 - reputation + difficultySwing();
+    queueEncounterActivity(player, {
+      title: "Mutiny",
+      element: active.element,
+      location: active.location,
+      difficulty,
+      qualityMod: 0,
+      successThreshold: 2,
+      criticalThreshold: 3,
+      failureThreshold: 3,
+      rewards: [],
+      criticalRewards: [],
+      penalties: [PenaltyType.JobDowngrade],
+      skillSource: [...active.skillSource],
+      skillChecks: rollEncounterSkillChecks(active.skillSource, difficulty),
+      currentSkillChecks: [],
+      implicitEffects: [],
+      dirtyEntityIds: [],
+    });
+  } else if (gotReward && reputation === 10 && getRng().next() < 0.25) {
+    const difficulty = 8 + difficultySwing();
+    queueEncounterActivity(player, {
+      title: "Promotion",
+      element: active.element,
+      location: active.location,
+      difficulty,
+      qualityMod: 0,
+      successThreshold: 2,
+      criticalThreshold: 3,
+      failureThreshold: 3,
+      rewards: [RewardType.JobUpgrade],
+      criticalRewards: [RewardType.Gold],
+      penalties: [PenaltyType.Gold],
+      skillSource: [...active.skillSource],
+      skillChecks: rollEncounterSkillChecks(active.skillSource, difficulty),
+      currentSkillChecks: [],
+      implicitEffects: [],
+      dirtyEntityIds: [],
+    });
+  }
+
   clearCurrentActivity(player);
   if (tableauEncounter) {
     removeEncounterFromTableau(tableau, encounterId);

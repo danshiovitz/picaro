@@ -18,7 +18,6 @@ import {
   entityStore,
   makeEmptyResources,
   makeEmptySkills,
-  encounterTemplates,
   setApiState,
 } from "./data.js";
 import { loadOrGenerateWorld, MapGeneratorName } from "./map_generator.js";
@@ -140,6 +139,7 @@ function addPlayers() {
   for (const pv of playerVals) {
     addPlayer(pv.location, {
       name: pv.name,
+      job: "Adventurer",
       icon: pv.icon,
       curHealth: 10,
       maxHealth: 10,

@@ -163,6 +163,7 @@ export const SCHEMAS = {
     extends: ["token"],
     fields: {
       name: { type: "string", defaultValue: "" },
+      job: { type: "string", defaultValue: "" },
       curHealth: { type: "int", defaultValue: 0 },
       maxHealth: { type: "int", defaultValue: 0 },
       curLuck: { type: "int", defaultValue: 0 },

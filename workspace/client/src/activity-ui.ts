@@ -41,12 +41,12 @@ export async function renderEffectText(
   resolveEntityName?: EntityNameResolver,
 ) {
   if (
-    effect.annotatedValue &&
     (effect.type === EffectType.Gold ||
       effect.type === EffectType.Reputation ||
       effect.type === EffectType.Health ||
       effect.type === EffectType.Luck ||
-      effect.type === EffectType.Resource)
+      effect.type === EffectType.Resource) &&
+    effect.annotatedValue
   ) {
     const suffix =
       effect.type === EffectType.Resource ? ` (${effect.resourceType})` : "";
@@ -95,6 +95,9 @@ export async function renderEffectText(
       (await resolveEntityName?.(effect.factionId)) ?? effect.factionId;
     return `Advanced faction: ${name}`;
   }
+  if (effect.type === EffectType.ChangeJob) {
+    return `Job now: ${effect.name}`;
+  }
   if (effect.annotatedValue) {
     return `${renderAnnotatedValue(effect.annotatedValue, true)} ${labelForType(effect.type)}`;
   }
@@ -134,5 +137,6 @@ function labelForType(type: string) {
     return "Item";
   if (type === EffectType.AddTableauCard) return "Tableau Card";
   if (type === EffectType.RefreshTableau) return "Tableau Refresh";
+  if (type === EffectType.ChangeJob) return "Job Change";
   return type[0].toUpperCase() + type.slice(1);
 }

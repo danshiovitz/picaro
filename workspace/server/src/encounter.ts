@@ -27,7 +27,7 @@ function pickTemplateOrGeneral<T>(items: T[], generalItems: T[]) {
     : [getRng().pick(generalItems)];
 }
 
-function difficultySwing() {
+export function difficultySwing() {
   return getRng().pick([0, 0, 0, 0, 0, 0, 1, 1, -1, -1, 2, -2]);
 }
 
