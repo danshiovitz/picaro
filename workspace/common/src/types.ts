@@ -66,6 +66,7 @@ export enum RewardType {
 }
 export enum PenaltyType {
   Gold = "gold",
+  Reputation = "reputation",
   Health = "health",
   Turns = "turns",
   Luck = "luck",
@@ -105,9 +106,9 @@ export type EncounterTemplate = {
   element: string;
   difficulty_mod: number;
   qualityMod?: number;
-  rewards: RewardType[];
-  criticalRewards: RewardType[];
-  penalties: PenaltyType[];
+  specialRewards: RewardType[];
+  specialPenalties: PenaltyType[];
+  specialCriticalRewards: RewardType[];
   skills: string[];
   potentialReplacements?: PotentialReplacement[];
 };

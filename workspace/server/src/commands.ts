@@ -1207,13 +1207,17 @@ function computePenalty(
   numFailures: number,
   player: PlayerEntity,
 ): Effect[] {
+  if (numFailures === 0) return [];
+
   switch (penaltyType) {
     case PenaltyType.Gold:
-      return numFailures > 0 ? [{ type: EffectType.Gold, amount: -1 }] : [];
+      return [{ type: EffectType.Gold, amount: -numFailures }];
+    case PenaltyType.Reputation:
+      return [
+        { type: EffectType.Reputation, amount: -Math.ceil(numFailures / 3) },
+      ];
     case PenaltyType.Health:
-      return numFailures > 0
-        ? [{ type: EffectType.Health, amount: -numFailures }]
-        : [];
+      return [{ type: EffectType.Health, amount: -numFailures }];
     case PenaltyType.Turns:
       return [{ type: EffectType.Turns, amount: -1 }];
     case PenaltyType.Luck:
@@ -1252,9 +1256,6 @@ function computePenalty(
     case PenaltyType.RemoveItem:
       return [{ type: EffectType.RemoveRandomItem }];
     case PenaltyType.RandomTeleport:
-      if (numFailures == 0) {
-        return [];
-      }
       return [
         {
           type: EffectType.Teleport,

@@ -7,24 +7,31 @@ import {
   PlayerEntity,
   Region,
   ActiveEncounter,
+  RewardType,
+  PenaltyType,
   ValueType,
 } from "./types.js";
-import {
-  elementTypes,
-  generalPenaltyTypes,
-  generalRewardTypes,
-  getApiState,
-  skillNames,
-} from "./data.js";
+import { elementTypes, getApiState, skillNames } from "./data.js";
 import { hexDistance } from "@common/hexmap.js";
 import { getField } from "./entity.js";
 import { computeEffectiveValue } from "./rule.js";
 import { getRng } from "@common/random.js";
 
-function pickTemplateOrGeneral<T>(items: T[], generalItems: T[]) {
-  return items.length > 0 && getRng().next() < 0.8
-    ? [...items]
-    : [getRng().pick(generalItems)];
+function pickEncounterType<T>(special: T[], common: Array<[T, number]>): T[] {
+  let boundary = 0;
+  const roll = getRng().next() * 100;
+  for (const [item, weight] of common) {
+    boundary += weight;
+    if (roll < boundary) return [item];
+  }
+  if (special.length > 0) return [getRng().pick(special)];
+  console.error(
+    "Ran out of choices in encounter, roll=",
+    roll,
+    " #specials=",
+    special.length,
+  );
+  return [common[0][0]];
 }
 
 export function difficultySwing() {
@@ -55,8 +62,18 @@ export function rollEncounterSkillChecks(
   skillSource: string[],
   difficulty: number,
 ): EncounterSkillCheck[] {
+  const jobSkills = skillSource.slice(0, 3);
+  const templateSkills = skillSource.slice(3);
   return [0, 1, 2].map(() => {
-    const skillPool = getRng().next() < 0.9 ? skillSource : skillNames;
+    const roll = getRng().next();
+    const skillPool =
+      roll < 0.45
+        ? jobSkills
+        : roll < 0.9
+          ? templateSkills.length > 0
+            ? templateSkills
+            : jobSkills
+          : skillNames;
     const target = 4 + difficulty + difficultySwing();
     return {
       name: getRng().pick(skillPool),
@@ -72,6 +89,9 @@ export function instantiateEncounterTemplate(
 ): ActiveEncounter {
   const state = getApiState();
   const nearbyHexes = hexesNearPlayer(player);
+  // Templates conventionally begin with the job's three common skills; the
+  // remainder are encounter-specific. Keep this source split on the card so
+  // subsequent rounds use the same distribution as the initial round.
   const skillSource = template.skills.length > 0 ? template.skills : skillNames;
 
   const locationCandidates = nearbyHexes.length > 0 ? nearbyHexes : state.hexes;
@@ -103,12 +123,21 @@ export function instantiateEncounterTemplate(
     numSuccesses: 0,
     numFailures: 0,
     state: "tableau",
-    rewards: pickTemplateOrGeneral(template.rewards, generalRewardTypes),
-    criticalRewards: pickTemplateOrGeneral(
-      template.criticalRewards,
-      generalRewardTypes,
-    ),
-    penalties: pickTemplateOrGeneral(template.penalties, generalPenaltyTypes),
+    rewards: pickEncounterType(template.specialRewards, [
+      [RewardType.Gold, 30],
+      [RewardType.Reputation, 30],
+      [RewardType.Resource, 20],
+    ]),
+    criticalRewards: pickEncounterType(template.specialCriticalRewards, [
+      [RewardType.Gold, 25],
+      [RewardType.Reputation, 25],
+      [RewardType.Resource, 25],
+    ]),
+    penalties: pickEncounterType(template.specialPenalties, [
+      [PenaltyType.Health, 40],
+      [PenaltyType.Reputation, 30],
+      [PenaltyType.Gold, 15],
+    ]),
     skillSource: [...skillSource],
     skillChecks,
     currentSkillChecks: skillChecks,

@@ -182,7 +182,7 @@ function renderEntityValue(value: unknown) {
 }
 
 function labelForType(type: string) {
-  if (type === RewardType.FreeXp) return "Free XP";
+  if (type === RewardType.FreeXp) return "XP";
   if (
     type === RewardType.ControlledTeleport ||
     type == PenaltyType.RandomTeleport
