@@ -46,6 +46,7 @@ import {
   travelEntity,
   viewNextActivityForClient,
 } from "./commands.js";
+import { initFactionFunctions } from "./factions.js";
 import { makeSelection } from "./selection.js";
 
 const defaultGenerator: MapGeneratorName =
@@ -159,6 +160,7 @@ function addPlayers() {
 
 setApiState(hexes, regions, entityStore);
 initSystemFunctions();
+initFactionFunctions();
 addPlayers();
 
 function getTableau(player: PlayerEntity) {

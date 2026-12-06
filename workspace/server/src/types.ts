@@ -24,8 +24,6 @@ import type {
   PlayerSummary as CommonPlayerSummary,
   SingleValueEntry as CommonSingleValueEntry,
   Region as CommonRegion,
-  FunctionParamType,
-  FunctionType,
   SelectionBase,
   SelectionChoice as CommonSelectionChoice,
   AvailableSpecialAction as CommonAvailableSpecialAction,
@@ -33,6 +31,7 @@ import type {
   SpecialActionRequest as CommonSpecialActionRequest,
   Terrain as CommonTerrain,
   Token as CommonToken,
+  Clock as CommonClock,
 } from "@common/types.js";
 import { RuleScope } from "@common/types.js";
 import type { Entity as CommonEntity, EntityOf } from "@common/schemas.js";
@@ -43,6 +42,7 @@ export type Terrain = CommonTerrain;
 export type Region = CommonRegion;
 export type Claim = CommonClaim;
 export type Token = CommonToken;
+export type Clock = CommonClock;
 export type Faction = CommonFaction;
 export type FactionAgent = CommonFactionAgent;
 export type FactionLocation = CommonFactionLocation;
@@ -128,6 +128,7 @@ export type SpecialActionDefinition = SpecialAction & {
 };
 export type SpecialActionRequest = CommonSpecialActionRequest;
 export type ApiState = {
+  clocks: Clock[];
   hexes: Hex[];
   hexByName: Map<string, Hex>;
   hexTokens: Map<string, string[]>;

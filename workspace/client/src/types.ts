@@ -29,6 +29,7 @@ import type {
   TableauCard as CommonTableauCard,
   TableauData as CommonTableauData,
   Terrain as CommonTerrain,
+  Clock as CommonClock,
 } from "../../common/src/types.js";
 import type { Entity as CommonEntity } from "../../common/src/schemas.js";
 
@@ -49,6 +50,7 @@ export type AnnotatedValue = CommonAnnotatedValue;
 export type SingleValueEntry = CommonSingleValueEntry;
 export type PlayerSummary = CommonPlayerSummary;
 export type GameData = CommonGameData;
+export type Clock = CommonClock;
 export { RewardType, PenaltyType, EffectType } from "../../common/src/types.js";
 export type { EncounterSkillCheck, EncounterTemplate, Effect };
 

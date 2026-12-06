@@ -20,6 +20,7 @@ export enum FunctionType {
   SpecialActionAvailability = "special_action_availability",
   SpecialActionExecute = "special_action_execute",
   TriggerCallback = "trigger_callback",
+  ClockCallback = "clock_callback",
 }
 export enum FunctionParamType {
   Player = "player",
@@ -27,6 +28,7 @@ export enum FunctionParamType {
   Entity = "entity",
   Selection = "selection",
   SelectionChoices = "choices",
+  Clock = "clock",
   RawData = "rawData",
 }
 export type SingleValueEntry = { value: number; text: string };
@@ -44,7 +46,18 @@ export type PlayerEntityDto = Omit<
   speed: AnnotatedValue;
   skills: Record<string, AnnotatedValue>;
 };
+export type Clock = {
+  id: string;
+  name: string;
+  owningEntityId: string;
+  currentValue: number;
+  maxValue: number;
+  emptyCallback?: string;
+  fullCallback?: string;
+};
+
 export type GameData = {
+  clocks: Clock[];
   hexes: Hex[];
   terrains: Terrain[];
   regions: Region[];
@@ -94,6 +107,7 @@ export enum EffectType {
   CreateFaction = "create_faction",
   MoveFaction = "move_faction",
   ChangeJob = "change_job",
+  ClockSegment = "clock_segment",
 }
 
 export type EncounterSkillCheck = { name: string; target: number };
@@ -185,6 +199,12 @@ export type Effect =
       type: EffectType.ChangeJob;
       name?: string;
       tierModifier?: number;
+    }
+  | {
+      type: EffectType.ClockSegment;
+      clockId: string;
+      amount: number;
+      annotatedValue?: AnnotatedValue;
     };
 
 export enum TriggerType {

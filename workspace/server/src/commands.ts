@@ -86,11 +86,6 @@ export type EncounterRequest = {
   conceding?: boolean;
 };
 
-function specialActionBase(action: SpecialActionDefinition) {
-  const { availability: _availability, ...rest } = action;
-  return rest;
-}
-
 export function addPlayer(
   location: string,
   initialData: Record<string, unknown>,
@@ -514,6 +509,23 @@ function adjustReputation(player: PlayerEntity, amount: number) {
   return annotated;
 }
 
+export function adjustClockSegment(clockId: string, amount: number) {
+  const state = getApiState();
+  const clock = state.clocks.find((entry) => entry.id === clockId);
+  if (!clock) throw new RulesViolation(`Clock not found: ${clockId}`);
+  const wasEmpty = clock.currentValue === 0;
+  const wasFull = clock.currentValue === clock.maxValue;
+  clock.currentValue = Math.max(
+    0,
+    Math.min(clock.maxValue, clock.currentValue + amount),
+  );
+  if (clock.currentValue === 0 && !wasEmpty && clock.emptyCallback)
+    invoke<void>(clock.emptyCallback, FunctionType.ClockCallback, [clock]);
+  if (clock.currentValue === clock.maxValue && !wasFull && clock.fullCallback)
+    invoke<void>(clock.fullCallback, FunctionType.ClockCallback, [clock]);
+  return annotatedAmount(amount, `${clock.name} segment change`);
+}
+
 function adjustHealth(player: PlayerEntity, amount: number) {
   const maxHealth = computeEffectiveValue(player, ValueType.maxHealth);
   const valueType = amount < 0 ? ValueType.healthLoss : ValueType.healthGain;
@@ -660,6 +672,18 @@ function canAfford(player: PlayerEntity, cost: Effect[]) {
         )
           return false;
         break;
+      case EffectType.ClockSegment: {
+        const clock = getApiState().clocks.find(
+          (entry) => entry.id === effect.clockId,
+        );
+        if (
+          !clock ||
+          clock.currentValue + effect.amount < 0 ||
+          clock.currentValue + effect.amount > clock.maxValue
+        )
+          return false;
+        break;
+      }
       case EffectType.SkillXp:
         if (
           (getField(player, "skill_xp")[effect.skill] ?? 0) + effect.amount <
@@ -761,6 +785,12 @@ export function applyEffects(
         break;
       case EffectType.Health:
         effect.annotatedValue = adjustHealth(player, effect.amount);
+        break;
+      case EffectType.ClockSegment:
+        effect.annotatedValue = adjustClockSegment(
+          effect.clockId,
+          effect.amount,
+        );
         break;
       case EffectType.Turns:
         adjustTurns(player, effect.amount);
@@ -1305,6 +1335,12 @@ export function getSpecialActions(
 ): AvailableSpecialAction[] {
   const state = getApiState();
   const available: AvailableSpecialAction[] = [];
+
+  function specialActionBase(action: SpecialActionDefinition) {
+    const { availability: _availability, ...rest } = action;
+    return rest;
+  }
+
   for (const action of specialActions) {
     if (action.type === RuleScope.General) {
       if (
@@ -1333,7 +1369,7 @@ export function getSpecialActions(
       continue;
     }
     if (action.type === RuleScope.NearbyEntity) {
-      for (const entity of nearbyEntitiesForPlayer(player)) {
+      for (const entity of state.entities.getBySchema<Token>("token")) {
         if (
           invoke<boolean>(
             action.availability,
@@ -1341,7 +1377,11 @@ export function getSpecialActions(
             [player, entity],
           )
         ) {
-          available.push({ ...specialActionBase(action), entityId: entity.id });
+          available.push({
+            ...specialActionBase(action),
+            entityId: entity.id,
+            locations: entity.location ? [entity.location] : undefined,
+          });
         }
       }
     }
@@ -1407,6 +1447,7 @@ export function performSpecialAction(
 export function getGame() {
   const state = getApiState();
   const ret: GameData = {
+    clocks: state.clocks,
     hexes: state.hexes,
     terrains: terrainSpecs,
     regions: state.regions,

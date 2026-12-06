@@ -52,6 +52,8 @@ export async function renderEffectText(
       effect.type === EffectType.Resource ? ` (${effect.resourceType})` : "";
     return `${renderAnnotatedValue(effect.annotatedValue, true)} ${labelForType(effect.type)}${suffix}`;
   }
+  if (effect.type === EffectType.ClockSegment)
+    return `${effect.amount >= 0 ? "+" : "-"}${Math.abs(effect.amount)} ${labelForType(effect.type)} (${effect.clockId})`;
   if (effect.type === EffectType.FreeXp)
     return `${effect.amount >= 0 ? "+" : "-"}${Math.abs(effect.amount)} ${labelForType(effect.type)}`;
   if (effect.type === EffectType.ControlledTeleport)
@@ -138,5 +140,6 @@ function labelForType(type: string) {
   if (type === EffectType.AddTableauCard) return "Tableau Card";
   if (type === EffectType.RefreshTableau) return "Tableau Refresh";
   if (type === EffectType.ChangeJob) return "Job Change";
+  if (type === EffectType.ClockSegment) return "Clock Segment";
   return type[0].toUpperCase() + type.slice(1);
 }

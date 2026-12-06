@@ -592,6 +592,37 @@ button {
   text-decoration: underline;
 }
 
+.clock-list {
+  list-style: none;
+  padding: 0;
+}
+
+.clock-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+}
+
+.clock-display {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+}
+
+.clock-slice {
+  stroke: var(--ink, #333);
+  stroke-width: 1;
+}
+
+.clock-slice.filled {
+  fill: var(--accent, #c58b39);
+}
+
+.clock-slice.empty {
+  fill: transparent;
+}
+
 .encyclopedia-empty {
   color: #cdd5df;
 }

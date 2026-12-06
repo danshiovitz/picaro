@@ -226,6 +226,8 @@ function skillXpDisplay(xp: number) {
 function effectLabel(effect: Effect) {
   if (effect.type === EffectType.Resource)
     return `${labelForType(effect.type)} (${effect.resourceType})`;
+  if (effect.type === EffectType.ClockSegment)
+    return `${effect.amount >= 0 ? "Fill" : "Empty"} clock (${effect.clockId})`;
   if (effect.type === EffectType.FreeXp) return labelForType(effect.type);
   if (effect.type === EffectType.ControlledTeleport)
     return `${labelForType(effect.type)} (radius ${effect.radius})`;
@@ -268,7 +270,11 @@ function formatEffects(effects: Effect[]) {
     : "none";
 }
 
-function canAffordEffects(player: PlayerEntity, effects: Effect[]) {
+function canAffordEffects(
+  player: PlayerEntity,
+  effects: Effect[],
+  store: GameStore,
+) {
   return effects.every((effect) => {
     switch (effect.type) {
       case EffectType.FreeXp:
@@ -288,6 +294,14 @@ function canAffordEffects(player: PlayerEntity, effects: Effect[]) {
         return (
           (player.resources[effect.resourceType] ?? 0) + effect.amount >= 0
         );
+      case EffectType.ClockSegment: {
+        const clock = store.clocks.get(effect.clockId);
+        return Boolean(
+          clock &&
+          clock.currentValue + effect.amount >= 0 &&
+          clock.currentValue + effect.amount <= clock.maxValue,
+        );
+      }
       case EffectType.SkillXp:
         return (player.skill_xp[effect.skill] ?? 0) + effect.amount >= 0;
       case EffectType.RemoveItems: {
@@ -592,15 +606,17 @@ function render(
   let activeSelection: Selection | null = null;
   let activityBlocksControls = false;
   let encyclopediaSelectedEntityId: string | null = null;
+  let encyclopediaSelectedClockId: string | null = null;
   const collapsedEncyclopediaSections: Record<
-    "players" | "cities" | "artifacts" | "factions" | "regions",
+    "players" | "cities" | "artifacts" | "factions" | "regions" | "clocks",
     boolean
   > = {
     players: false,
     cities: false,
     artifacts: false,
     factions: false,
-    regions: false,
+    regions: true,
+    clocks: false,
   };
 
   function isHexSelectionActive() {
@@ -883,8 +899,9 @@ function render(
   }
 
   function specialActionsForHex(hexName: string) {
-    return specialActions.filter((action) =>
-      action.locations?.includes(hexName),
+    return specialActions.filter(
+      (action) =>
+        action.type == RuleScope.General && action.locations?.includes(hexName),
     );
   }
 
@@ -911,16 +928,16 @@ function render(
     return [...groups.values()];
   }
 
-  function visibleGeneralSpecialActions() {
+  function nearbySpecialActionsOfScope(scope: RuleScope) {
     const origin = currentLocationHex();
     return specialActions.filter((action) => {
-      if (action.type !== RuleScope.General) return false;
+      if (action.type !== scope) return false;
       if (!action.locations?.length) return true;
       if (!origin) return false;
       return action.locations.some((location) => {
         const hex = store.hexes.get(location);
         return hex
-          ? hexDistance(origin, hex) <= finalValue(player.speed)
+          ? hexDistance(origin, hex) <= 2 * finalValue(player.speed)
           : false;
       });
     });
@@ -961,9 +978,9 @@ function render(
 
   function renderSpecialActionList() {
     const disabled = busy || activityBlocksControls;
-    const generalActions = visibleGeneralSpecialActions();
-    const nearbyEntityActions = specialActions.filter(
-      (action) => action.type === RuleScope.NearbyEntity,
+    const generalActions = nearbySpecialActionsOfScope(RuleScope.General);
+    const nearbyEntityActions = nearbySpecialActionsOfScope(
+      RuleScope.NearbyEntity,
     );
     const nearbyGroups = new Map<string, AvailableSpecialAction[]>();
     for (const action of nearbyEntityActions) {
@@ -979,7 +996,10 @@ function render(
         return `<div class="special-action-entity-group"><span class="special-action-entity-name${disabled ? " disabled" : ""}">${esc(name)}</span> ${actions
           .map((action) =>
             renderSpecialActionButton(action, {
-              targetHex: player.location,
+              targetHex:
+                action.locations && action.locations.length > 0
+                  ? action.locations[0]
+                  : player.location,
               targetName: name,
               entityId,
             }),
@@ -1049,7 +1069,7 @@ function render(
     targetName?: string,
     entityId?: string,
   ) {
-    const canAfford = canAffordEffects(player, action.cost ?? []);
+    const canAfford = canAffordEffects(player, action.cost ?? [], store);
     setPlay(
       `<article class="play-card special-action-card"><h3>${esc(action.name)}</h3><div class="play-card-body"><p>${esc(specialActionTitle(action, targetName))}</p><p class="special-action-cost">Cost: ${esc(formatEffects(action.cost ?? []))}</p></div></article><div class="special-action-controls"><button id="special-action-ok" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You can\'t afford to perform this action." aria-disabled="true"'}>Do Action</button><button id="special-action-cancel" class="card-ok" type="button">Cancel</button></div>`,
       true,
@@ -1566,6 +1586,22 @@ function render(
   </article>`;
   }
 
+  function renderClock(clock: { currentValue: number; maxValue: number }) {
+    const size = 44;
+    const center = size / 2;
+    const radius = size / 2 - 1;
+    const slices = Array.from({ length: clock.maxValue }, (_, index) => {
+      const start = -Math.PI / 2 + (index * 2 * Math.PI) / clock.maxValue;
+      const end = -Math.PI / 2 + ((index + 1) * 2 * Math.PI) / clock.maxValue;
+      const x1 = center + radius * Math.cos(start);
+      const y1 = center + radius * Math.sin(start);
+      const x2 = center + radius * Math.cos(end);
+      const y2 = center + radius * Math.sin(end);
+      return `<path class="clock-slice ${index < clock.currentValue ? "filled" : "empty"}" d="M ${center} ${center} L ${x1} ${y1} A ${radius} ${radius} 0 0 1 ${x2} ${y2} Z"></path>`;
+    }).join("");
+    return `<svg class="clock-display" viewBox="0 0 ${size} ${size}" aria-label="${esc(clock.currentValue)} of ${esc(clock.maxValue)} segments">${slices}</svg>`;
+  }
+
   function renderEncyclopediaPanel() {
     const playerEntities = [...store.entities.values()].filter(
       (entity) => entity.schemaId === "player",
@@ -1586,9 +1622,30 @@ function render(
     artifactEntities.sort((a, b) => a.name.localeCompare(b.name));
     const regionEntities = [...store.regions.values()] as Region[];
     regionEntities.sort((a, b) => a.name.localeCompare(b.name));
+    const clockListHtml = store.clocks.size
+      ? `<ul class="encyclopedia-list clock-list">${[...store.clocks.values()]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(
+            (clock) =>
+              `<li><div class="clock-entry">${renderClock(clock)}<span><a href="#" class="encyclopedia-link" data-encyclopedia-clock-id="${esc(clock.id)}"><b>${esc(clock.name)}</b></a><br/>${esc(clock.currentValue)} / ${esc(clock.maxValue)}</span></div></li>`,
+          )
+          .join("")}</ul>`
+      : `<p class="encyclopedia-empty">None</p>`;
 
-    if (!encyclopediaSelectedEntityId) {
-      encyclopediaPanel.innerHTML = `<div class="encyclopedia-panel">${renderCollapsibleEncyclopediaSection("players", "Players", nameListHtml(playerEntities))}${renderCollapsibleEncyclopediaSection("cities", "Cities", nameListHtml(cityEntities))}${renderCollapsibleEncyclopediaSection("artifacts", "Artifacts", nameListHtml(artifactEntities))}${renderCollapsibleEncyclopediaSection("factions", "Factions", nameListHtml(factionEntities))}${renderCollapsibleEncyclopediaSection("regions", "Regions", nameListHtml(regionEntities))}</div>`;
+    if (encyclopediaSelectedClockId) {
+      const clock = store.clocks.get(encyclopediaSelectedClockId);
+      if (!clock) {
+        encyclopediaSelectedClockId = null;
+        renderEncyclopediaPanel();
+        return;
+      }
+      const owner = store.entity(clock.owningEntityId);
+      const detailHtml = `<h3>${esc(clock.name)}</h3><div class="clock-entry">${renderClock(clock)}<span>${esc(clock.currentValue)} / ${esc(clock.maxValue)}</span></div><p><b>Owner:</b> ${owner ? `<a href="#" class="encyclopedia-link" data-encyclopedia-entity-id="${esc(owner.id)}">${esc(owner.name)}</a>` : "Unknown"}</p></div>`;
+      encyclopediaPanel.innerHTML =
+        '<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" />' +
+        detailHtml;
+    } else if (!encyclopediaSelectedEntityId) {
+      encyclopediaPanel.innerHTML = `<div class="encyclopedia-panel">${renderCollapsibleEncyclopediaSection("players", "Players", nameListHtml(playerEntities))}${renderCollapsibleEncyclopediaSection("cities", "Cities", nameListHtml(cityEntities))}${renderCollapsibleEncyclopediaSection("artifacts", "Artifacts", nameListHtml(artifactEntities))}${renderCollapsibleEncyclopediaSection("factions", "Factions", nameListHtml(factionEntities))}${renderCollapsibleEncyclopediaSection("clocks", "Clocks", clockListHtml)}${renderCollapsibleEncyclopediaSection("regions", "Regions", nameListHtml(regionEntities))}</div>`;
     } else {
       const entity =
         store.entity(encyclopediaSelectedEntityId) ??
@@ -1674,12 +1731,24 @@ function render(
     }
 
     encyclopediaPanel
+      .querySelectorAll<HTMLAnchorElement>("[data-encyclopedia-clock-id]")
+      .forEach((link) => {
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          encyclopediaSelectedClockId =
+            link.dataset.encyclopediaClockId ?? null;
+          encyclopediaSelectedEntityId = null;
+          renderEncyclopediaPanel();
+        });
+      });
+    encyclopediaPanel
       .querySelectorAll<HTMLAnchorElement>("[data-encyclopedia-entity-id]")
       .forEach((link) => {
         link.addEventListener("click", (event) => {
           event.preventDefault();
           encyclopediaSelectedEntityId =
             link.dataset.encyclopediaEntityId ?? null;
+          encyclopediaSelectedClockId = null;
           renderEncyclopediaPanel();
         });
       });
@@ -1698,6 +1767,7 @@ function render(
       ?.addEventListener("click", (event) => {
         event.preventDefault();
         encyclopediaSelectedEntityId = null;
+        encyclopediaSelectedClockId = null;
         renderEncyclopediaPanel();
       });
     encyclopediaPanel
@@ -1856,6 +1926,7 @@ function render(
   }
 
   function syncGameEntities(next: GameData) {
+    store.clocks = new Map(next.clocks.map((clock) => [clock.id, clock]));
     const nextEntities = new Map<string, Entity>();
     const nextHexTokens = new Map<string, string[]>();
     const nextPlayerIds = new Set<string>();
@@ -1988,9 +2059,11 @@ function render(
   }
 
   function showEncounterPreview(card: EncounterCard) {
-    const canAfford = canAffordEffects(player, [
-      { type: EffectType.Turns, amount: 1 },
-    ]);
+    const canAfford = canAffordEffects(
+      player,
+      [{ type: EffectType.Turns, amount: 1 }],
+      store,
+    );
     setPlay(
       `${renderEncounterCard(card, player.skills)}<div class="encounter-controls"><button id="encounter-ok" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>OK</button><button id="encounter-cancel" class="card-ok" type="button">Cancel</button></div>`,
       true,
@@ -2096,9 +2169,11 @@ function render(
   }
 
   function showCampCard() {
-    const canAfford = canAffordEffects(player, [
-      { type: EffectType.Turns, amount: 1 },
-    ]);
+    const canAfford = canAffordEffects(
+      player,
+      [{ type: EffectType.Turns, amount: 1 }],
+      store,
+    );
     setPlay(
       `<article class="play-card camp-card"><h3>Camp</h3><div class="play-card-body"><img src="/images/actions/campfire.svg" alt="Campfire" style="width:120px;height:120px;object-fit:contain"/></div></article><div class="travel-controls"><button id="camp-go" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>OK</button><button id="camp-cancel" class="card-ok" type="button">Cancel</button></div>`,
       true,
@@ -2111,9 +2186,11 @@ function render(
   }
 
   function showScoutCard() {
-    const canAfford = canAffordEffects(player, [
-      { type: EffectType.Turns, amount: 1 },
-    ]);
+    const canAfford = canAffordEffects(
+      player,
+      [{ type: EffectType.Turns, amount: 1 }],
+      store,
+    );
     setPlay(
       `<article class="play-card camp-card"><h3>Scout</h3><div class="play-card-body"><img src="/images/actions/telescope.svg" alt="Telescope" style="width:120px;height:120px;object-fit:contain"/></div></article><div class="travel-controls"><button id="scout-go" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>OK</button><button id="scout-cancel" class="card-ok" type="button">Cancel</button></div>`,
       true,
@@ -2136,9 +2213,11 @@ function render(
   }
 
   function showTravelCard() {
-    const canAfford = canAffordEffects(player, [
-      { type: EffectType.Turns, amount: 1 },
-    ]);
+    const canAfford = canAffordEffects(
+      player,
+      [{ type: EffectType.Turns, amount: 1 }],
+      store,
+    );
     setPlay(
       `<article class="play-card travel-card"><h3>Travel</h3><div class="play-card-body route-body"><p>${travelRouteHtml()}</p></div></article><div class="travel-controls"><button id="travel-go" class="card-ok" type="button"${canAfford ? "" : ' disabled title="You\'re out of turns." aria-disabled="true"'}>Go</button><button id="travel-cancel" class="card-ok" type="button">Cancel</button></div>`,
       true,
@@ -2250,12 +2329,16 @@ function render(
         ),
       (result) => {
         const arrivedHex = player.location;
+        snapToHex(arrivedHex);
         if (remainingRoute?.length) {
           ongoingTravel = {
             route: remainingRoute,
             specialActionId: ongoingTravel
               ? ongoingTravel.specialActionId
               : null,
+            entityId: ongoingTravel?.entityId,
+            targetHex: ongoingTravel?.targetHex,
+            targetName: ongoingTravel?.targetName,
           };
         }
       },
@@ -2448,7 +2531,12 @@ function render(
         .filter((claim): claim is NonNullable<typeof claim> => Boolean(claim))
         .map((claim) => claim.name),
     );
-    const entityText = f.tokenObjs.map((obj) => obj.name).join(", ");
+    const entityText = f.tokenObjs
+      .map(
+        (obj) =>
+          `<a class="encyclopedia-entity-link" href="#" data-encyclopedia-entity-id="${esc(obj.id)}">${esc(obj.name)}</a>`,
+      )
+      .join(", ");
     const encounter = encounterByLocation.get(hex.name);
     const specialActionsHere = specialActionsForHex(hex.name);
     const nearbyEntityGroups = nearbyEntityGroupsForHex(hex.name);
@@ -2465,7 +2553,7 @@ function render(
       ],
     ];
     if (claimsText) lines.push(["Claims", esc(claimsText)]);
-    if (entityText) lines.push(["Entities", esc(entityText)]);
+    if (entityText) lines.push(["Entities", entityText]);
     if (encounter)
       lines.push([
         "Encounter",
@@ -2520,6 +2608,19 @@ function render(
     document
       .querySelector("#close")!
       .addEventListener("click", () => (tip.style.display = "none"));
+    tip
+      .querySelectorAll<HTMLAnchorElement>(".encyclopedia-entity-link")
+      .forEach((link) => {
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          encyclopediaSelectedEntityId =
+            link.dataset.encyclopediaEntityId ?? null;
+          setActivePanelTab("encyclopedia");
+          renderEncyclopediaPanel();
+          tip.style.display = "none";
+        });
+      });
     const moveHereLink = document.querySelector(
       "#move-here",
     ) as HTMLAnchorElement;

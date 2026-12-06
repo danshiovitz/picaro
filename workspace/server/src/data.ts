@@ -771,6 +771,7 @@ export const functionParamTypesByType = new Map<
   [FunctionType.SpecialActionAvailability, [FunctionParamType.Player]],
   [FunctionType.SpecialActionExecute, [FunctionParamType.Player]],
   [FunctionType.TriggerCallback, [FunctionParamType.Player]],
+  [FunctionType.ClockCallback, [FunctionParamType.Clock]],
 ]);
 
 const triggerNames = new Set<string>();
@@ -816,6 +817,15 @@ function validateFunctionParam(
     case FunctionParamType.Player:
       if (!isEntityWithSchema(value, "player")) {
         throw new RulesViolation(`Parameter ${index} must be a player entity`);
+      }
+      return;
+    case FunctionParamType.Clock:
+      if (
+        !value ||
+        typeof value !== "object" ||
+        typeof (value as { id?: unknown }).id !== "string"
+      ) {
+        throw new RulesViolation(`Parameter ${index} must be a clock`);
       }
       return;
     case FunctionParamType.Item:
@@ -917,6 +927,7 @@ export function setApiState(
     curActivity: new Map<string, PendingActivity>(),
     tableau: new Map<string, ActiveEncounter[]>(),
     lostItems: [],
+    clocks: [],
   };
 }
 

@@ -1,16 +1,20 @@
+import { randomUUID } from "node:crypto";
 import { hexDistance } from "@common/hexmap.js";
 import { getRng } from "@common/random.js";
 import type { EntityOf } from "@common/schemas.js";
 
 import { createEntity, getField, setField } from "./entity.js";
-import { getApiState, moveToken } from "./data.js";
-import type { CityEntity, Hex } from "./types.js";
+import { getApiState, moveToken, registerFunction } from "./data.js";
+import { FunctionParamType, FunctionType } from "./types.js";
+import { adjustClockSegment } from "./commands.js";
+import type { CityEntity, Clock, Hex } from "./types.js";
 
 export type FactionEntity = EntityOf<"faction">;
 export type FactionAgentEntity = EntityOf<"factionAgent">;
 export type FactionLocationEntity = EntityOf<"factionLocation">;
 export type WarlordData = {
   armyDestinations: Record<string, string>;
+  armySieges: Record<string, { cityId: string; clockId: string }>;
 };
 
 function removeTokenEntity(entity: FactionAgentEntity | FactionLocationEntity) {
@@ -27,14 +31,15 @@ function removeTokenEntity(entity: FactionAgentEntity | FactionLocationEntity) {
 
 function parseWarlordData(faction: FactionEntity): WarlordData {
   const raw = getField(faction, "data");
-  if (!raw) return { armyDestinations: {} };
+  if (!raw) return { armyDestinations: {}, armySieges: {} };
   try {
     const parsed = JSON.parse(raw) as Partial<WarlordData>;
     return {
       armyDestinations: parsed.armyDestinations ?? {},
+      armySieges: parsed.armySieges ?? {},
     };
   } catch {
-    return { armyDestinations: {} };
+    return { armyDestinations: {}, armySieges: {} };
   }
 }
 
@@ -79,7 +84,10 @@ function assignDestinations(
   const originHex = state.hexByName.get(originLocation);
   if (!originHex) return;
   const cities = pickNearestCities(originHex, armyIds.length);
-  for (const armyId of armyIds) delete data.armyDestinations[armyId];
+  for (const armyId of armyIds) {
+    delete data.armyDestinations[armyId];
+    delete data.armySieges[armyId];
+  }
   armyIds.forEach((armyId, index) => {
     const city = cities[index];
     if (!city) return;
@@ -122,7 +130,7 @@ function warlordInitialize(faction: FactionEntity, startLocation?: string) {
     armyIds.push(army.id);
   }
 
-  const data: WarlordData = { armyDestinations: {} };
+  const data: WarlordData = { armyDestinations: {}, armySieges: {} };
   const cities = pickNearestCities(startHex, armyCount);
   cities.forEach((city, index) => {
     const armyId = armyIds[index];
@@ -166,6 +174,77 @@ function moveArmyTowardsDestination(
   }
 }
 
+function startWarlordSiege(
+  faction: FactionEntity,
+  army: FactionAgentEntity,
+  data: WarlordData,
+) {
+  const state = getApiState();
+  const location = getField(army, "location");
+  const city = state.entities
+    .getBySchema<CityEntity>("city")
+    .find((entry) => getField(entry, "location") === location);
+  if (!city || data.armySieges[army.id]) return;
+  const clock = {
+    id: randomUUID(),
+    name: `Siege on ${city.name}`,
+    owningEntityId: faction.id,
+    currentValue: 0,
+    maxValue: 3,
+    fullCallback: "warlord-siege-complete",
+  } satisfies Clock;
+  state.clocks.push(clock);
+  data.armySieges[army.id] = { cityId: city.id, clockId: clock.id };
+}
+
+function completeWarlordSiege(clock: Clock) {
+  const state = getApiState();
+  const clockId = clock.id;
+  const faction = state.entities.getById<FactionEntity>(clock.owningEntityId);
+  if (!faction) return;
+  const data = parseWarlordData(faction);
+  const siege = Object.entries(data.armySieges).find(
+    ([, entry]) => entry.clockId === clockId,
+  );
+  if (!siege) return;
+  const [armyId, entry] = siege;
+  const army = state.entities.getById<FactionAgentEntity>(armyId);
+  const city = state.entities.getById<CityEntity>(entry.cityId);
+  if (!army || !city) return;
+
+  setField(city, "destroyed", true);
+  setField(city, "icon", "city-destroyed");
+  setField(faction, "level", getField(faction, "level") + 1);
+  state.clocks = state.clocks.filter((candidate) => candidate.id !== clockId);
+  delete data.armySieges[armyId];
+
+  const spawnedArmy = createEntity<FactionAgentEntity>("factionAgent", {
+    name: "Dark Army",
+    icon: "faction-army",
+    location: getField(army, "location"),
+    factionId: faction.id,
+    size: 3,
+    health: 10,
+  });
+  state.entities.add(spawnedArmy);
+  moveToken(spawnedArmy.id, "", getField(army, "location"));
+  assignDestinations(
+    faction,
+    getField(army, "location"),
+    [army.id, spawnedArmy.id],
+    data,
+  );
+}
+
+export function initFactionFunctions() {
+  registerFunction(
+    "warlord-siege-complete",
+    FunctionType.ClockCallback,
+    completeWarlordSiege,
+    [FunctionParamType.Clock],
+  );
+}
+
 function warlordAct(faction: FactionEntity) {
   const state = getApiState();
   if (getField(faction, "defeated")) {
@@ -193,34 +272,18 @@ function warlordAct(faction: FactionEntity) {
 
     const currentLocation = getField(army, "location");
     if (currentLocation === destination) {
-      const city = state.entities
-        .getBySchema<CityEntity>("city")
-        .find((entry) => getField(entry, "location") === currentLocation);
-      if (city) {
-        setField(city, "destroyed", true);
-        setField(city, "icon", "city-destroyed");
+      const siege = data.armySieges[army.id];
+      if (siege) {
+        // This is the army's turn-start action while it occupies the city.
+        const clock = state.clocks.find((entry) => entry.id === siege.clockId);
+        if (clock) adjustClockSegment(clock.id, 1);
+      } else {
+        startWarlordSiege(faction, army, data);
       }
-      setField(faction, "level", getField(faction, "level") + 1);
-
-      const spawnedArmy = createEntity<FactionAgentEntity>("factionAgent", {
-        name: "Dark Army",
-        icon: "faction-army",
-        location: currentLocation,
-        factionId: faction.id,
-        size: 3,
-        health: 10,
-      });
-      state.entities.add(spawnedArmy);
-      moveToken(spawnedArmy.id, "", currentLocation);
-
-      assignDestinations(
-        faction,
-        currentLocation,
-        [army.id, spawnedArmy.id],
-        data,
-      );
     } else {
       moveArmyTowardsDestination(army, destination);
+      if (getField(army, "location") === destination)
+        startWarlordSiege(faction, army, data);
     }
   }
 

@@ -1,5 +1,5 @@
 import { createEntity, hydrateEntity } from "./entity";
-import type { Entity, GameData, Hex, Region, Token } from "./types";
+import type { Clock, Entity, GameData, Hex, Region, Token } from "./types";
 import { SCHEMAS, schemaExtends } from "@common/schemas.js";
 
 export class GameStore {
@@ -13,8 +13,10 @@ export class GameStore {
   // ids of various entity types
   playerIds: string[] = [];
   tokenIds: string[] = []; // have location and icon
+  clocks = new Map<string, Clock>();
 
   constructor(public data: GameData) {
+    data.clocks.forEach((clock) => this.clocks.set(clock.id, clock));
     data.terrains.forEach((t) => this.terrains.set(t.name, t));
     data.claims.forEach((c) => this.claims.set(c.name, c));
     for (const entity of data.entities) {
