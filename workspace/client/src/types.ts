@@ -3,7 +3,6 @@ import type {
   ActiveEncounterSkillCheck as CommonActiveEncounterSkillCheck,
   ActivityNextActive as CommonActivityNextActive,
   Notification as CommonNotification,
-  Claim as CommonClaim,
   Condition as CommonCondition,
   EncounterSkillCheck,
   EncounterTemplate,
@@ -36,7 +35,6 @@ import type { Entity as CommonEntity } from "../../common/src/schemas.js";
 export type Entity = CommonEntity;
 export type Terrain = CommonTerrain;
 export type Region = CommonRegion;
-export type Claim = CommonClaim;
 export type Item = CommonItem;
 export type Condition = CommonCondition;
 export type Hex = CommonHex;

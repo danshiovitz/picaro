@@ -38,7 +38,6 @@ import { randomUUID } from "node:crypto";
 import { hexDistance } from "@common/hexmap.js";
 import {
   terrainSpecs,
-  claims,
   encounterTemplatesForPlayer,
   resourceTypes,
   elementTypes,
@@ -60,6 +59,7 @@ import {
 } from "./factions.js";
 import {
   difficultySwing,
+  getRelevantClock,
   instantiateEncounterTemplate,
   rollEncounterSkillChecks,
 } from "./encounter.js";
@@ -449,17 +449,21 @@ function computeEncounterEffects(
     active.numSuccesses >= active.successThreshold
   ) {
     for (const reward of active.rewards)
-      effects.push(...computeReward(reward, quality));
+      effects.push(...computeReward(reward, quality, active.factionId));
     if (
       typeof active.criticalThreshold === "number" &&
       active.numSuccesses >= active.criticalThreshold
     ) {
       for (const reward of active.criticalRewards)
-        effects.push(...computeCriticalReward(reward, quality));
+        effects.push(
+          ...computeCriticalReward(reward, quality, active.factionId),
+        );
     }
   }
   for (const penalty of active.penalties)
-    effects.push(...computePenalty(penalty, active.numFailures, player));
+    effects.push(
+      ...computePenalty(penalty, active.numFailures, player, active.factionId),
+    );
 
   const failedChecks = active.skillChecks.filter((check) => !check.success);
   const succeededChecks = active.skillChecks.filter((check) => check.success);
@@ -868,9 +872,9 @@ export function applyEffects(
           level: effect.level,
         });
         state.entities.add(faction);
-        factionInitialize(faction);
+        let factionDirtyIds = factionInitialize(faction);
+        factionDirtyIds.forEach((id) => dirtyEntityIds.add(id));
         effect.factionId = faction.id;
-        dirtyEntityIds.add(faction.id);
         break;
       }
       case EffectType.MoveFaction: {
@@ -884,8 +888,8 @@ export function applyEffects(
         }
         const faction = state.entities.getById<FactionEntity>(factionId);
         if (!faction) throw new RulesViolation("Faction not found");
-        factionAct(faction);
-        dirtyEntityIds.add(factionId);
+        let factionDirtyIds = factionAct(faction);
+        factionDirtyIds.forEach((id) => dirtyEntityIds.add(id));
         break;
       }
       case EffectType.ChangeJob: {
@@ -1177,7 +1181,11 @@ export function initSystemFunctions() {
   );
 }
 
-function computeReward(rewardType: RewardType, quality: number): Effect[] {
+function computeReward(
+  rewardType: RewardType,
+  quality: number,
+  factionId?: string,
+): Effect[] {
   switch (rewardType) {
     case RewardType.Gold:
       return [{ type: EffectType.Gold, amount: 2 + Math.floor(quality / 2) }];
@@ -1222,20 +1230,33 @@ function computeReward(rewardType: RewardType, quality: number): Effect[] {
           tierModifier: 1,
         },
       ];
+    case RewardType.ClockSegment:
+      const [clock, incForReward] = getRelevantClock(factionId, true);
+      return !clock
+        ? []
+        : [
+            {
+              type: EffectType.ClockSegment,
+              clockId: clock.id,
+              amount: (incForReward ? -1 : 1) * Math.ceil(quality / 4),
+            },
+          ];
   }
 }
 
 function computeCriticalReward(
   rewardType: RewardType,
   quality: number,
+  factionId?: string,
 ): Effect[] {
-  return computeReward(rewardType, quality + 1);
+  return computeReward(rewardType, quality + 1, factionId);
 }
 
 function computePenalty(
   penaltyType: PenaltyType,
   numFailures: number,
   player: PlayerEntity,
+  factionId?: string,
 ): Effect[] {
   if (numFailures === 0) return [];
 
@@ -1300,6 +1321,17 @@ function computePenalty(
           tierModifier: -1,
         },
       ];
+    case PenaltyType.ClockSegment:
+      const [clock, incForReward] = getRelevantClock(factionId, false);
+      return !clock
+        ? []
+        : [
+            {
+              type: EffectType.ClockSegment,
+              clockId: clock.id,
+              amount: (incForReward ? -1 : 1) * Math.ceil(numFailures / 3),
+            },
+          ];
   }
 }
 
@@ -1315,10 +1347,6 @@ export function getTerrain() {
 export function getRegions() {
   const state = getApiState();
   return state.regions;
-}
-
-export function getClaims() {
-  return claims;
 }
 
 export function getItem(itemId: string) {
@@ -1451,7 +1479,6 @@ export function getGame() {
     hexes: state.hexes,
     terrains: terrainSpecs,
     regions: state.regions,
-    claims,
     entities: state.entities.values().map(serializeEntity),
     resourceTypes,
     elementTypes,

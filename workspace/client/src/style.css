@@ -180,6 +180,13 @@ button {
   text-align: left;
 }
 
+.encounter-faction-claim {
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
 .encounter-ranks {
   display: inline-flex;
   gap: 4px;

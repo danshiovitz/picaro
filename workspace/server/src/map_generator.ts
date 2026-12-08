@@ -27,7 +27,6 @@ import {
   getNeighborIndexes,
   hexDistance,
 } from "@common/hexmap.js";
-import { claims } from "./data.js";
 
 export type MapGeneratorName = "allRandom" | "empire";
 export type GeneratedWorld = {
@@ -295,16 +294,6 @@ function buildHexes(width: number, height: number): Hex[] {
         }),
       );
   return hexes;
-}
-
-function applyRandomClaims(hexes: Hex[], rng: RNG) {
-  for (const hex of hexes) {
-    const n = rng.int(4);
-    hex.claims = [...claims]
-      .sort(() => rng.next() - 0.5)
-      .slice(0, n)
-      .map((claim) => claim.name);
-  }
 }
 
 function placeRandomCities(hexes: Hex[], rng: RNG) {
@@ -765,7 +754,6 @@ function buildAllRandom(seed: string): GeneratedWorld {
     hex.terrain = rng.pick(allRandomTerrains);
     hex.region_id = rng.pick(allRandomRegions).id;
   }
-  applyRandomClaims(hexes, rng);
   const regions = allRandomRegions.map((region) => ({ ...region }));
   const cityEntities = placeRandomCities(hexes, rng);
   return {
@@ -943,7 +931,6 @@ function buildEmpire(seed: string): GeneratedWorld {
   );
 
   const regions = assignEmpireRegions(hexes, indexByCoord, rng);
-  applyRandomClaims(hexes, rng);
   const cityEntities = placeRandomCities(hexes, rng);
   return {
     hexes,

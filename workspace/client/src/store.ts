@@ -4,7 +4,6 @@ import { SCHEMAS, schemaExtends } from "@common/schemas.js";
 
 export class GameStore {
   terrains = new Map<string, GameData["terrains"][number]>();
-  claims = new Map<string, GameData["claims"][number]>();
   entities = new Map<string, Entity>();
   hexes = new Map<string, Hex>();
   regions = new Map<string, GameData["regions"][number]>();
@@ -18,7 +17,6 @@ export class GameStore {
   constructor(public data: GameData) {
     data.clocks.forEach((clock) => this.clocks.set(clock.id, clock));
     data.terrains.forEach((t) => this.terrains.set(t.name, t));
-    data.claims.forEach((c) => this.claims.set(c.name, c));
     for (const entity of data.entities) {
       let hydrated = hydrateEntity(entity);
       if (hydrated.schemaId === "hex") {
@@ -97,7 +95,6 @@ export class GameStore {
         ...h,
         terrainObj: this.terrains.get(h.terrain),
         regionObj: this.regions.get(h.region_id),
-        claimObjs: h.claims.map((c) => this.claims.get(c)),
         tokenObjs: (this.hexTokens.get(name) || [])
           .map((i) => this.entities.get(i))
           .filter((t): t is NonNullable<typeof t> => Boolean(t)),

@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import {
   ApiState,
   ActiveEncounter,
-  Claim,
   EffectType,
   Effect,
   EncounterTemplate,
@@ -62,15 +61,6 @@ export const terrainByName = new Map(
   terrainSpecs.map((terrain) => [terrain.name, terrain] as const),
 );
 
-export const claimColors = [
-  "red",
-  "yellow",
-  "blue",
-  "green",
-  "purple",
-  "orange",
-];
-
 export const resourceTypes = [
   "Silk",
   "Jewels",
@@ -82,11 +72,6 @@ export const resourceTypes = [
 ];
 
 export const elementTypes = ["Savage", "Civilized", "Eldritch"];
-
-export const claims: Claim[] = claimColors.map((icon, i) => ({
-  name: `Faction ${i + 1}`,
-  icon,
-}));
 
 export const skillNames = [
   "Acrobatics",

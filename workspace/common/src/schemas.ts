@@ -87,9 +87,17 @@ export const SCHEMAS = {
       destroyed: { type: "bool", defaultValue: false },
     },
   },
+  claimer: {
+    id: "claimer",
+    name: "Claimer",
+    fields: {
+      claimIcon: { type: "string", defaultValue: "" },
+    },
+  },
   faction: {
     id: "faction",
     name: "Faction",
+    extends: ["claimer"],
     fields: {
       name: { type: "string", defaultValue: "" },
       level: { type: "int", defaultValue: 1 },
@@ -160,7 +168,7 @@ export const SCHEMAS = {
   player: {
     id: "player",
     name: "Player",
-    extends: ["token"],
+    extends: ["token", "claimer"],
     fields: {
       name: { type: "string", defaultValue: "" },
       job: { type: "string", defaultValue: "" },

@@ -6,7 +6,6 @@ import type {
   Notification as CommonNotification,
   Trigger as CommonTrigger,
   AxialPoint as CommonAxialPoint,
-  Claim as CommonClaim,
   Condition as CommonCondition,
   EncounterSkillCheck,
   EncounterTemplate,
@@ -40,7 +39,6 @@ import type { EntityStore } from "./entity.js";
 export type Entity = CommonEntity;
 export type Terrain = CommonTerrain;
 export type Region = CommonRegion;
-export type Claim = CommonClaim;
 export type Token = CommonToken;
 export type Clock = CommonClock;
 export type Faction = CommonFaction;
@@ -59,6 +57,7 @@ export {
   EffectType,
   FunctionType,
   FunctionParamType,
+  ClockSegmentFillType,
 } from "@common/types.js";
 export type {
   EncounterSkillCheck,

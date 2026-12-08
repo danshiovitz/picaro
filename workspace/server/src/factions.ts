@@ -5,9 +5,9 @@ import type { EntityOf } from "@common/schemas.js";
 
 import { createEntity, getField, setField } from "./entity.js";
 import { getApiState, moveToken, registerFunction } from "./data.js";
-import { FunctionParamType, FunctionType } from "./types.js";
+import { FunctionParamType, FunctionType, PlayerEntity } from "./types.js";
 import { adjustClockSegment } from "./commands.js";
-import type { CityEntity, Clock, Hex } from "./types.js";
+import { CityEntity, Clock, ClockSegmentFillType, Hex } from "./types.js";
 
 export type FactionEntity = EntityOf<"faction">;
 export type FactionAgentEntity = EntityOf<"factionAgent">;
@@ -96,17 +96,27 @@ function assignDestinations(
   writeWarlordData(faction, data);
 }
 
-function warlordInitialize(faction: FactionEntity, startLocation?: string) {
+function warlordInitialize(
+  faction: FactionEntity,
+  startLocation?: string,
+): string[] {
   const state = getApiState();
+  const dirtyEntityIds = [faction.id];
   for (const entity of state.entities.getBySchema<FactionAgentEntity>(
     "factionAgent",
   )) {
-    if (getField(entity, "factionId") === faction.id) removeTokenEntity(entity);
+    if (getField(entity, "factionId") === faction.id) {
+      removeTokenEntity(entity);
+      dirtyEntityIds.push(entity.id);
+    }
   }
   for (const entity of state.entities.getBySchema<FactionLocationEntity>(
     "factionLocation",
   )) {
-    if (getField(entity, "factionId") === faction.id) removeTokenEntity(entity);
+    if (getField(entity, "factionId") === faction.id) {
+      removeTokenEntity(entity);
+      dirtyEntityIds.push(entity.id);
+    }
   }
 
   const startHex =
@@ -128,6 +138,7 @@ function warlordInitialize(faction: FactionEntity, startLocation?: string) {
     state.entities.add(army);
     moveToken(army.id, "", startHex.name);
     armyIds.push(army.id);
+    dirtyEntityIds.push(army.id);
   }
 
   const data: WarlordData = { armyDestinations: {}, armySieges: {} };
@@ -138,16 +149,19 @@ function warlordInitialize(faction: FactionEntity, startLocation?: string) {
     data.armyDestinations[armyId] = getField(city, "location");
   });
   writeWarlordData(faction, data);
+  return dirtyEntityIds;
 }
 
 function moveArmyTowardsDestination(
+  faction: FactionEntity,
   army: FactionAgentEntity,
   destination: string,
-) {
+): string[] {
   const state = getApiState();
+  const dirtyEntityIds = [army.id];
   let current = state.hexByName.get(getField(army, "location"));
   const target = state.hexByName.get(destination);
-  if (!current || !target) return;
+  if (!current || !target) return dirtyEntityIds;
 
   let steps = 3;
   while (steps > 0 && current.name !== target.name) {
@@ -169,9 +183,12 @@ function moveArmyTowardsDestination(
     if (bestNeighbors.length === 0) break;
     const nextHex = getRng().pick(bestNeighbors);
     moveToken(army.id, current.name, nextHex.name);
+    if (!nextHex.claims.includes(faction.id)) nextHex.claims.push(faction.id);
+    dirtyEntityIds.push(nextHex.id);
     current = nextHex;
     steps -= 1;
   }
+  return dirtyEntityIds;
 }
 
 function startWarlordSiege(
@@ -191,6 +208,8 @@ function startWarlordSiege(
     owningEntityId: faction.id,
     currentValue: 0,
     maxValue: 3,
+    increment: ClockSegmentFillType.Penalty,
+    decrement: ClockSegmentFillType.Reward,
     fullCallback: "warlord-siege-complete",
   } satisfies Clock;
   state.clocks.push(clock);
@@ -245,15 +264,19 @@ export function initFactionFunctions() {
   );
 }
 
-function warlordAct(faction: FactionEntity) {
+function warlordAct(faction: FactionEntity): string[] {
   const state = getApiState();
+  const dirtyEntityIds = [faction.id];
   if (getField(faction, "defeated")) {
     for (const army of state.entities.getBySchema<FactionAgentEntity>(
       "factionAgent",
     )) {
-      if (getField(army, "factionId") === faction.id) removeTokenEntity(army);
+      if (getField(army, "factionId") === faction.id) {
+        removeTokenEntity(army);
+        dirtyEntityIds.push(army.id);
+      }
     }
-    return;
+    return dirtyEntityIds;
   }
 
   const data = parseWarlordData(faction);
@@ -281,23 +304,56 @@ function warlordAct(faction: FactionEntity) {
         startWarlordSiege(faction, army, data);
       }
     } else {
-      moveArmyTowardsDestination(army, destination);
+      dirtyEntityIds.push(
+        ...moveArmyTowardsDestination(faction, army, destination),
+      );
       if (getField(army, "location") === destination)
         startWarlordSiege(faction, army, data);
     }
   }
 
   writeWarlordData(faction, data);
+  return dirtyEntityIds;
+}
+
+function warlordNearPlayer(faction: FactionEntity, player: PlayerEntity) {
+  const state = getApiState();
+  const data = parseWarlordData(faction);
+  const armyIds = Object.keys(data.armyDestinations);
+  const maxDistance = faction.level * 3;
+  for (const armyId of armyIds) {
+    const army = state.entities.getById<FactionAgentEntity>(armyId);
+    if (!army) continue;
+    const armyHex = state.hexByName.get(army.location);
+    const playerHex = state.hexByName.get(player.location);
+    if (!armyHex || !playerHex) continue;
+    if (hexDistance(armyHex, playerHex) <= maxDistance) return true;
+  }
+  return false;
 }
 
 export function factionInitialize(
   faction: FactionEntity,
   startLocation?: string,
-) {
+): string[] {
+  if (!getField(faction, "claimIcon")) {
+    const colors = ["red", "yellow", "blue", "green", "purple", "orange"];
+    const used = new Set(
+      getApiState()
+        .entities.getBySchema<FactionEntity>("faction")
+        .map((entry) => getField(entry, "claimIcon"))
+        .filter(Boolean),
+    );
+    const available = colors.filter((color) => !used.has(color));
+    setField(
+      faction,
+      "claimIcon",
+      getRng().pick(available.length ? available : colors),
+    );
+  }
   switch (getField(faction, "strategy")) {
     case "warlord":
-      warlordInitialize(faction, startLocation);
-      return;
+      return warlordInitialize(faction, startLocation);
     default:
       throw new Error(
         `Unknown faction strategy: ${getField(faction, "strategy")}`,
@@ -305,11 +361,24 @@ export function factionInitialize(
   }
 }
 
-export function factionAct(faction: FactionEntity) {
+export function factionAct(faction: FactionEntity): string[] {
   switch (getField(faction, "strategy")) {
     case "warlord":
-      warlordAct(faction);
-      return;
+      return warlordAct(faction);
+    default:
+      throw new Error(
+        `Unknown faction strategy: ${getField(faction, "strategy")}`,
+      );
+  }
+}
+
+export function factionNearPlayer(
+  faction: FactionEntity,
+  player: PlayerEntity,
+) {
+  switch (getField(faction, "strategy")) {
+    case "warlord":
+      return warlordNearPlayer(faction, player);
     default:
       throw new Error(
         `Unknown faction strategy: ${getField(faction, "strategy")}`,

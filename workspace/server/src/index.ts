@@ -30,7 +30,6 @@ import {
   continueEncounter,
   finishEncounter,
   ackNotification,
-  getClaims,
   getEntity,
   getGame,
   getHexes,
@@ -142,6 +141,7 @@ function addPlayers() {
       name: pv.name,
       job: "Adventurer",
       icon: pv.icon,
+      claimIcon: "white",
       curHealth: 10,
       maxHealth: 10,
       curLuck: 3,
@@ -171,6 +171,7 @@ function getTableau(player: PlayerEntity) {
         id: encounter.id,
         title: visible.title,
         element: visible.element,
+        factionId: visible.factionId,
         location: visible.location,
         difficulty: visible.difficulty,
         qualityMod: visible.qualityMod,
@@ -232,8 +233,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, getTerrain());
     if (req.method === "GET" && path === "/api/regions")
       return sendJson(res, 200, getRegions());
-    if (req.method === "GET" && path === "/api/claims")
-      return sendJson(res, 200, getClaims());
     if (req.method === "GET" && path === "/api/tableau") {
       const playerId = url.searchParams.get("player");
       if (!playerId) return sendJson(res, 400, { error: "Player id required" });

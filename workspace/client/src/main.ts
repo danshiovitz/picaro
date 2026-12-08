@@ -193,6 +193,8 @@ function labelForType(type: string) {
   if (type === RewardType.QualityEncounter) return "Encounter";
   if (type === RewardType.JobUpgrade || type === PenaltyType.JobDowngrade)
     return "Job";
+  if (type === RewardType.ClockSegment || type === PenaltyType.ClockSegment)
+    return "Clock";
   return type[0].toUpperCase() + type.slice(1);
 }
 
@@ -379,9 +381,16 @@ function renderEncounterPips(difficulty: number, qualityMod = 0) {
   ].join("");
 }
 
+function renderFactionClaimIcon(faction: Faction | undefined) {
+  return faction?.claimIcon
+    ? `<img class="encounter-faction-claim" src="/images/claims/${esc(faction.claimIcon)}.svg" alt="" title="${esc(faction.name)}" />`
+    : "";
+}
+
 function renderActiveEncounterCard(
   card: ActiveEncounter,
   skills: Record<string, number | AnnotatedValue> | undefined,
+  faction?: Faction,
 ) {
   const nextPenalty = card.nextPenalty
     ? `<p class="encounter-next-penalty">Next penalty: -${esc(labelForType(card.nextPenalty))}</p>`
@@ -391,7 +400,7 @@ function renderActiveEncounterCard(
   return `<article class="play-card encounter-card active-encounter-card" data-encounter-id="${esc(card.id)}">
   <div class="encounter-header">
    <div class="encounter-title-row">
-    <span class="encounter-title">${esc(card.title + elementSuffix)}</span>
+    <span class="encounter-title">${esc(card.title + elementSuffix)}${renderFactionClaimIcon(faction)}</span>
    </div>
   </div>
   <div class="play-card-body encounter-body">
@@ -608,13 +617,20 @@ function render(
   let encyclopediaSelectedEntityId: string | null = null;
   let encyclopediaSelectedClockId: string | null = null;
   const collapsedEncyclopediaSections: Record<
-    "players" | "cities" | "artifacts" | "factions" | "regions" | "clocks",
+    | "players"
+    | "cities"
+    | "artifacts"
+    | "factions"
+    | "otherEntities"
+    | "regions"
+    | "clocks",
     boolean
   > = {
     players: false,
     cities: false,
     artifacts: false,
     factions: false,
+    otherEntities: false,
     regions: true,
     clocks: false,
   };
@@ -1210,7 +1226,7 @@ function render(
     activeEncounterId = card.id;
     syncTableau(tableauData);
     setActivityPanel(
-      `${renderEncounterSummary(card)}${renderActiveEncounterCard(card, player.skills)}${renderEncounterResults(card)}${encounterButtons(card)}`,
+      `${renderEncounterSummary(card)}${renderActiveEncounterCard(card, player.skills, store.entity(card.factionId ?? "") as Faction | undefined)}${renderEncounterResults(card)}${encounterButtons(card)}`,
       true,
     );
     document
@@ -1368,6 +1384,7 @@ function render(
       "name",
       "job",
       "icon",
+      "claimIcon",
       "curHealth",
       "maxHealth",
       "curLuck",
@@ -1562,10 +1579,13 @@ function render(
     const activeClass =
       card.id === activeEncounterId ? " active-tableau-encounter" : "";
     const elementSuffix = card.element ? ` (${card.element[0]})` : "";
+    const faction = card.factionId
+      ? (store.entity(card.factionId) as Faction | undefined)
+      : undefined;
     return `<article class="play-card encounter-card tableau-encounter${activeClass}" data-encounter-id="${esc(card.id)}">
     <div class="encounter-header">
     <div class="encounter-title-row">
-      <span class="encounter-title">${esc(card.title + elementSuffix)}</span>
+      <span class="encounter-title">${esc(card.title + elementSuffix)}${renderFactionClaimIcon(faction)}</span>
     </div>
     <div class="encounter-meta-row">
       <span class="encounter-location">${renderHexLink(card.location)}</span>
@@ -1615,6 +1635,18 @@ function render(
       (entity) => entity.schemaId === "faction",
     ) as unknown as Faction[];
     factionEntities.sort((a, b) => a.name.localeCompare(b.name));
+    const otherEntities = [...store.entities.values()].filter(
+      (entity) =>
+        entity.schemaId !== "player" &&
+        entity.schemaId !== "city" &&
+        entity.schemaId !== "faction" &&
+        entity.schemaId !== "hex" &&
+        entity.schemaId !== "region" &&
+        entity.schemaId !== "item",
+    );
+    otherEntities.sort((a, b) =>
+      entityDisplayName(a).localeCompare(entityDisplayName(b)),
+    );
     const artifactEntities = [...store.entities.values()].filter(
       (entity) =>
         entity.schemaId === "item" && Boolean((entity as Item).is_artifact),
@@ -1645,7 +1677,7 @@ function render(
         '<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" />' +
         detailHtml;
     } else if (!encyclopediaSelectedEntityId) {
-      encyclopediaPanel.innerHTML = `<div class="encyclopedia-panel">${renderCollapsibleEncyclopediaSection("players", "Players", nameListHtml(playerEntities))}${renderCollapsibleEncyclopediaSection("cities", "Cities", nameListHtml(cityEntities))}${renderCollapsibleEncyclopediaSection("artifacts", "Artifacts", nameListHtml(artifactEntities))}${renderCollapsibleEncyclopediaSection("factions", "Factions", nameListHtml(factionEntities))}${renderCollapsibleEncyclopediaSection("clocks", "Clocks", clockListHtml)}${renderCollapsibleEncyclopediaSection("regions", "Regions", nameListHtml(regionEntities))}</div>`;
+      encyclopediaPanel.innerHTML = `<div class="encyclopedia-panel">${renderCollapsibleEncyclopediaSection("players", "Players", nameListHtml(playerEntities))}${renderCollapsibleEncyclopediaSection("cities", "Cities", nameListHtml(cityEntities))}${renderCollapsibleEncyclopediaSection("artifacts", "Artifacts", nameListHtml(artifactEntities))}${renderCollapsibleEncyclopediaSection("factions", "Factions", nameListHtml(factionEntities))}${renderCollapsibleEncyclopediaSection("otherEntities", "Other Entities", nameListHtml(otherEntities))}${renderCollapsibleEncyclopediaSection("clocks", "Clocks", clockListHtml)}${renderCollapsibleEncyclopediaSection("regions", "Regions", nameListHtml(regionEntities))}</div>`;
     } else {
       const entity =
         store.entity(encyclopediaSelectedEntityId) ??
@@ -1669,7 +1701,7 @@ function render(
         const item = entity as Item;
         const location = (item as { location?: string }).location;
         detailHtml = `<h3>${esc(title)}</h3><p><b>Location:</b> ${location ? renderHexLink(location) : "Unknown"}</p>${renderItemDetailBody(item)}</div>`;
-      } else if (entity.schemaId === "city" || entity.schemaId === "token") {
+      } else if (schemaExtends(SCHEMAS, entity.schemaId, "token")) {
         const token = entity as Token;
         const actionsHtml = renderNearbyActionsForEntity(
           token.id,
@@ -1712,7 +1744,7 @@ function render(
 
         detailHtml = `<h3>${esc(title)}</h3><p>${esc(capitalize(faction.strategy))}, level ${esc(faction.level)}</p><p><b>Agents:</b> ${agentsHtml}</p><p><b>Locations:</b> ${locsHtml}</p></div>`;
       } else {
-        detailHtml = `<h3>${esc(title)}</h3><p>No encyclopedia entry available.</p></div>`;
+        detailHtml = `<h3>${esc(title)}</h3></div>`;
       }
       encyclopediaPanel.innerHTML =
         '<div class="encyclopedia-detail"><a href="#" data-encyclopedia-back>Back to index</a><hr class="encyclopedia-rule" /><h3>' +
@@ -1926,6 +1958,11 @@ function render(
   }
 
   function syncGameEntities(next: GameData) {
+    // Hexes are part of GameData separately from the general entity list.
+    // Keep both representations in sync so claim changes on dirty hexes are
+    // visible to drawMap immediately after an activity refresh.
+    store.data.hexes = next.hexes;
+    store.hexes = new Map(next.hexes.map((hex) => [hex.name, hex]));
     store.clocks = new Map(next.clocks.map((clock) => [clock.id, clock]));
     const nextEntities = new Map<string, Entity>();
     const nextHexTokens = new Map<string, string[]>();
@@ -1948,14 +1985,18 @@ function render(
       }
     }
 
-    nextEntities.set(player.id, player as unknown as Entity);
-    if (schemaExtends(SCHEMAS, player.schemaId, "token")) {
-      const token = player as unknown as Token;
-      const existing = nextHexTokens.get(token.location) ?? [];
-      existing.push(token.id);
-      nextHexTokens.set(token.location, existing);
+    // The player is normally included in /api/game above. Only add it here
+    // as a fallback, otherwise its token gets registered twice in its hex.
+    if (!nextEntities.has(player.id)) {
+      nextEntities.set(player.id, player as unknown as Entity);
+      if (schemaExtends(SCHEMAS, player.schemaId, "token")) {
+        const token = player as unknown as Token;
+        const existing = nextHexTokens.get(token.location) ?? [];
+        existing.push(token.id);
+        nextHexTokens.set(token.location, existing);
+      }
+      if (player.schemaId === "player") nextPlayerIds.add(player.id);
     }
-    if (player.schemaId === "player") nextPlayerIds.add(player.id);
 
     store.entities = nextEntities;
     store.regions = new Map(
@@ -2434,8 +2475,9 @@ function render(
       });
       if (zoom > 0.55)
         hex.claims.forEach((c, i) => {
-          const cl = store.claims.get(c)!;
-          g.innerHTML += `<image href="/images/claims/${cl.icon}.svg" x="${cx - 24 + i * 16}" y="${cy + 22}" width="14" height="14"/>`;
+          const claimer = store.entity(c);
+          if (claimer)
+            g.innerHTML += `<image href="/images/claims/${claimer.claimIcon}.svg" x="${cx - 24 + i * 16}" y="${cy + 22}" width="14" height="14"/>`;
         });
       if (
         encounterByLocation.has(hex.name) ||
@@ -2515,22 +2557,25 @@ function render(
     }
   }
 
-  function formatClaims(claims: string[]) {
+  function formatClaims(claimIds: string[]) {
     const counts = new Map<string, number>();
-    for (const claim of claims) counts.set(claim, (counts.get(claim) ?? 0) + 1);
+    for (const id of claimIds) counts.set(id, (counts.get(id) ?? 0) + 1);
     return [...counts.entries()]
-      .map(([name, count]) => (count > 1 ? `${name} (x${count})` : name))
+      .map(([id, count]) => {
+        const entity = store.entity(id);
+        if (!entity) return "";
+        const name = `<a class="encyclopedia-entity-link" href="#" data-encyclopedia-entity-id="${esc(entity.id)}">${esc(entity.name)}</a>`;
+        const icon = `<img class="claim-icon" src="/images/claims/${esc(entity.claimIcon)}.svg" alt="" />`;
+        return `${name} ${icon}${count > 1 ? ` (x${count})` : ""}`;
+      })
+      .filter(Boolean)
       .join(", ");
   }
 
   function showTip(hex: Hex, anchor: DOMRect) {
     const f = store.fullHex(hex.name)!;
     const moveHereDisabled = busy || activityBlocksControls;
-    const claimsText = formatClaims(
-      f.claimObjs
-        .filter((claim): claim is NonNullable<typeof claim> => Boolean(claim))
-        .map((claim) => claim.name),
-    );
+    const claimsText = formatClaims(f.claims);
     const entityText = f.tokenObjs
       .map(
         (obj) =>
@@ -2552,7 +2597,7 @@ function render(
         ),
       ],
     ];
-    if (claimsText) lines.push(["Claims", esc(claimsText)]);
+    if (claimsText) lines.push(["Claims", claimsText]);
     if (entityText) lines.push(["Entities", entityText]);
     if (encounter)
       lines.push([
@@ -2591,7 +2636,7 @@ function render(
     tip.style.visibility = "hidden";
     tip.style.left = "0px";
     tip.style.top = "0px";
-    tip.innerHTML = `<button id="close">×</button><h3>${f.name}</h3>${details}<a id="move-here" class="move-here-link" href="#">Move here</a>`;
+    tip.innerHTML = `<button id="close">×</button><h3><a class="hex-name-link" href="#" data-hex-name="${esc(hex.name)}">${esc(f.name)}</a></h3>${details}<a id="move-here" class="move-here-link" href="#">Move here</a>`;
     const bounds = tip.getBoundingClientRect();
     const gap = 12;
     let x = anchor.right + gap;
@@ -2608,6 +2653,12 @@ function render(
     document
       .querySelector("#close")!
       .addEventListener("click", () => (tip.style.display = "none"));
+    const hexNameLink = tip.querySelector<HTMLAnchorElement>(".hex-name-link");
+    hexNameLink?.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      snapToHex(hex.name);
+    });
     tip
       .querySelectorAll<HTMLAnchorElement>(".encyclopedia-entity-link")
       .forEach((link) => {

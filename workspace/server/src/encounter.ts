@@ -10,28 +10,50 @@ import {
   RewardType,
   PenaltyType,
   ValueType,
+  ClockSegmentFillType,
+  Faction,
 } from "./types.js";
 import { elementTypes, getApiState, skillNames } from "./data.js";
 import { hexDistance } from "@common/hexmap.js";
 import { getField } from "./entity.js";
+import { factionNearPlayer } from "./factions.js";
 import { computeEffectiveValue } from "./rule.js";
 import { getRng } from "@common/random.js";
 
-function pickEncounterType<T>(special: T[], common: Array<[T, number]>): T[] {
+function pickEncounterType<T>(possibilities: Array<[T, number]>): T[] {
+  const sum = possibilities.reduce((acc, current) => acc + current[1], 0);
+  const roll = getRng().range(1, sum);
   let boundary = 0;
-  const roll = getRng().next() * 100;
-  for (const [item, weight] of common) {
+  for (const [item, weight] of possibilities) {
     boundary += weight;
-    if (roll < boundary) return [item];
+    if (roll <= boundary) return [item];
   }
-  if (special.length > 0) return [getRng().pick(special)];
   console.error(
     "Ran out of choices in encounter, roll=",
     roll,
-    " #specials=",
-    special.length,
+    " #possibilities=",
+    possibilities.length,
   );
-  return [common[0][0]];
+  return [];
+}
+
+export function getRelevantClock(
+  factionId: string | undefined,
+  isReward: boolean,
+) {
+  if (!factionId) return [undefined, false] as const;
+  const state = getApiState();
+  const fillType = isReward
+    ? ClockSegmentFillType.Reward
+    : ClockSegmentFillType.Penalty;
+  const clocks = state.clocks.filter(
+    (clock) =>
+      clock.owningEntityId === factionId &&
+      (clock.increment === fillType || clock.decrement === fillType),
+  );
+  if (clocks.length === 0) return [undefined, false] as const;
+  const clock = getRng().pick(clocks);
+  return [clock, clock.increment === fillType] as const;
 }
 
 export function difficultySwing() {
@@ -108,12 +130,23 @@ export function instantiateEncounterTemplate(
   const successThreshold = 2;
   const criticalThreshold = 3;
   const failureThreshold = 3;
+  const factions = state.entities.getBySchema<Faction>("faction");
+  const factionChoices: Array<[string | undefined, number]> = [
+    [undefined, 4],
+    ...factions
+      .filter((faction) => factionNearPlayer(faction, player))
+      .map((faction) => [faction.id, faction.level] as [string, number]),
+  ];
+  const factionId = pickEncounterType(factionChoices)[0];
+  const hasRewardClock = Boolean(getRelevantClock(factionId, true)[0]);
+  const hasPenaltyClock = Boolean(getRelevantClock(factionId, false)[0]);
   const skillChecks = rollEncounterSkillChecks(skillSource, difficulty);
   const encounter: ActiveEncounter = {
     id: randomUUID(),
     title: template.title,
     element:
       getRng().next() < 0.9 ? template.element : getRng().pick(elementTypes),
+    factionId,
     location,
     difficulty,
     qualityMod,
@@ -123,20 +156,32 @@ export function instantiateEncounterTemplate(
     numSuccesses: 0,
     numFailures: 0,
     state: "tableau",
-    rewards: pickEncounterType(template.specialRewards, [
+    rewards: pickEncounterType([
       [RewardType.Gold, 30],
       [RewardType.Reputation, 30],
       [RewardType.Resource, 20],
+      [getRng().pick(template.specialRewards), 20],
+      ...(hasRewardClock
+        ? [[RewardType.ClockSegment, 30] as [RewardType, number]]
+        : []),
     ]),
-    criticalRewards: pickEncounterType(template.specialCriticalRewards, [
+    criticalRewards: pickEncounterType([
       [RewardType.Gold, 25],
       [RewardType.Reputation, 25],
       [RewardType.Resource, 25],
+      [getRng().pick(template.specialCriticalRewards), 25],
+      ...(hasRewardClock
+        ? [[RewardType.ClockSegment, 50] as [RewardType, number]]
+        : []),
     ]),
-    penalties: pickEncounterType(template.specialPenalties, [
+    penalties: pickEncounterType([
       [PenaltyType.Health, 40],
       [PenaltyType.Reputation, 30],
       [PenaltyType.Gold, 15],
+      [getRng().pick(template.specialPenalties), 15],
+      ...(hasPenaltyClock
+        ? [[PenaltyType.ClockSegment, 40] as [PenaltyType, number]]
+        : []),
     ]),
     skillSource: [...skillSource],
     skillChecks,

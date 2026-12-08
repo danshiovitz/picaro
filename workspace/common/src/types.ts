@@ -2,7 +2,6 @@ import type { Entity, EntityOf } from "./schemas.js";
 
 export type Terrain = { name: string; color: string; icon: string };
 export type Region = EntityOf<"region">;
-export type Claim = { name: string; icon: string };
 export type AxialPoint = { q: number; r: number };
 export type Item = EntityOf<"item">;
 export type Condition = EntityOf<"condition">;
@@ -46,12 +45,21 @@ export type PlayerEntityDto = Omit<
   speed: AnnotatedValue;
   skills: Record<string, AnnotatedValue>;
 };
+
+export enum ClockSegmentFillType {
+  Reward = "reward",
+  Penalty = "penalty",
+  Manual = "manual",
+}
+
 export type Clock = {
   id: string;
   name: string;
   owningEntityId: string;
   currentValue: number;
   maxValue: number;
+  increment: ClockSegmentFillType;
+  decrement: ClockSegmentFillType;
   emptyCallback?: string;
   fullCallback?: string;
 };
@@ -61,7 +69,6 @@ export type GameData = {
   hexes: Hex[];
   terrains: Terrain[];
   regions: Region[];
-  claims: Claim[];
   resourceTypes: string[];
   elementTypes: string[];
   entities: Entity[];
@@ -76,6 +83,7 @@ export enum RewardType {
   GainItem = "gain_item",
   QualityEncounter = "quality_encounter",
   JobUpgrade = "job_upgrade",
+  ClockSegment = "clock_segment",
 }
 export enum PenaltyType {
   Gold = "gold",
@@ -87,6 +95,7 @@ export enum PenaltyType {
   RemoveItem = "remove_item",
   RandomTeleport = "random_teleport",
   JobDowngrade = "job_downgrade",
+  ClockSegment = "clock_segment",
 }
 export enum EffectType {
   Gold = "gold",
@@ -245,6 +254,7 @@ export type TableauCard = {
   id: string;
   title: string;
   element: string;
+  factionId?: string;
   location: string;
   difficulty: number;
   qualityMod: number;
@@ -298,6 +308,7 @@ export type ActiveEncounter = {
   title: string;
   location: string;
   element: string;
+  factionId?: string;
   state: EncounterState;
   successThreshold: number;
   criticalThreshold?: number;
