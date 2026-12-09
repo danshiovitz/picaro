@@ -100,6 +100,9 @@ export async function renderEffectText(
   if (effect.type === EffectType.ChangeJob) {
     return `Job now: ${effect.name}`;
   }
+  if (effect.type === EffectType.AddLog) {
+    return `${effect.level.toUpperCase()} log: ${effect.content}`;
+  }
   if (effect.annotatedValue) {
     return `${renderAnnotatedValue(effect.annotatedValue, true)} ${labelForType(effect.type)}`;
   }

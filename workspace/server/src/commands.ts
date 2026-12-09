@@ -70,6 +70,7 @@ import {
 } from "./rule.js";
 import { getRng } from "@common/random.js";
 import { selectionDto } from "./selection.js";
+import { addLog, LogLevel } from "./log.js";
 
 const TABLEAU_LENGTH: number = 3;
 
@@ -101,6 +102,7 @@ export function addPlayer(
   state.tableau.set(player.id, playerTableau);
 
   moveToken(player.id, "", location);
+  addLog(LogLevel.Major, "Was added", player.id);
 }
 
 function getPlayerTableau(player: PlayerEntity) {
@@ -160,6 +162,7 @@ function dbgact(activity: PendingActivity) {
     "]"
   );
 }
+
 export function queueActivity(
   player: PlayerEntity,
   activity: PendingActivity,
@@ -714,6 +717,8 @@ function canAfford(player: PlayerEntity, cost: Effect[]) {
       case EffectType.MoveFaction:
       case EffectType.ChangeJob:
         return true;
+      case EffectType.AddLog:
+        throw new RulesViolation("Logging cannot be used as a cost.");
     }
   }
   return true;
@@ -795,6 +800,9 @@ export function applyEffects(
           effect.clockId,
           effect.amount,
         );
+        break;
+      case EffectType.AddLog:
+        addLog(effect.level as LogLevel, effect.content, effect.source);
         break;
       case EffectType.Turns:
         adjustTurns(player, effect.amount);
@@ -928,6 +936,53 @@ export function applyEffects(
     applyOne(effect, implicitEffects);
   }
 
+  const updates = inEffects
+    .flatMap((effect) => {
+      let label: string | undefined;
+      let amount: number | undefined;
+      switch (effect.type) {
+        case EffectType.Gold:
+          label = "gold";
+          amount = effect.amount;
+          break;
+        case EffectType.Health:
+          label = "health";
+          amount = effect.amount;
+          break;
+        case EffectType.Reputation:
+          label = "reputation";
+          amount = effect.amount;
+          break;
+        case EffectType.Turns:
+          label = "turns";
+          amount = effect.amount;
+          break;
+        case EffectType.Luck:
+          label = "luck";
+          amount = effect.amount;
+          break;
+        case EffectType.Resource:
+          label = effect.resourceType;
+          amount = effect.amount;
+          break;
+        case EffectType.FreeXp:
+          label = "xp";
+          amount = effect.amount;
+          break;
+        case EffectType.SkillXp:
+          label = `${effect.skill} xp`;
+          amount = effect.amount;
+          break;
+      }
+      return label && amount !== undefined
+        ? `${amount >= 0 ? "+" : ""}${amount} ${label}`
+        : [];
+    })
+    .flat();
+  if (updates.length > 0) {
+    addLog(LogLevel.Detail, `Updated: ${updates.join(", ")}`, player.id);
+  }
+
   if (maybeNotif && (effects.length > 0 || implicitEffects.length > 0)) {
     maybeNotif.effects = effects;
     frontQueue.unshift({
@@ -1006,6 +1061,7 @@ export function controlledTeleportSelectionCallback(
   if (hexDistance(origin, target) > radius) {
     throw new RulesViolation("Selected hex is out of range");
   }
+  addLog(LogLevel.Minor, `Teleported to hex ${target.name}`, player.id);
   applyEffects(
     player,
     [{ type: EffectType.Teleport, radius: 0, centerHex: target.name }],
@@ -1035,6 +1091,7 @@ export function freeXpSelectionCallback(
   const effects: Effect[] = [
     { type: EffectType.SkillXp, skill: choice.data, amount },
   ];
+  addLog(LogLevel.Detail, `Assigned ${amount}xp to ${choice.data}`, player.id);
   applyEffects(player, effects, makeNotification("Free XP"));
 }
 
@@ -1070,6 +1127,7 @@ export function travelContinueSelectionCallback(
   if (!data) throw new RulesViolation("Selection data missing");
   if (getField(player, "location") !== data.encounterHexName)
     throw new RulesViolation("You can't continue since you've moved.");
+  addLog(LogLevel.Minor, `Continued travel to ${data.destination}`, player.id);
   applyEffects(
     player,
     [],
@@ -1469,6 +1527,7 @@ export function performSpecialAction(
     FunctionType.SpecialActionExecute,
     params,
   );
+  addLog(LogLevel.Minor, `Performed action: ${action.name}`, player.id);
   applyEffects(player, effects, makeNotification(action.name), action.cost);
 }
 
@@ -1577,6 +1636,7 @@ export function scoutEntity(player: PlayerEntity): void {
   let effects: Effect[] = [
     { type: EffectType.RefreshTableau, qualityMods: [+2] },
   ];
+  addLog(LogLevel.Major, "Scouted", player.id);
   applyEffects(player, effects, makeNotification("Scout Results"), cost);
   queueEndTurn(player);
 }
@@ -1588,6 +1648,7 @@ export function campEntity(player: PlayerEntity): void {
   if (!canAfford(player, cost))
     throw new RulesViolation("You can't afford to perform this action.");
   let effects: Effect[] = [{ type: EffectType.Health, amount: 1 }];
+  addLog(LogLevel.Major, "Camped", player.id);
   applyEffects(player, effects, makeNotification("A Restful Night"), cost);
   queueEndTurn(player);
 }
@@ -1629,6 +1690,13 @@ export function travelEntity(
   const encounterHex = encounterHexName
     ? state.hexByName.get(encounterHexName)
     : undefined;
+  addLog(
+    LogLevel.Major,
+    encounterHex
+      ? `Traveled to hex ${destination}, but was interrupted in hex ${encounterHex.name}`
+      : `Traveled to hex ${destination}`,
+    player.id,
+  );
   if (encounterHex) {
     const templates = encounterHex
       ? (terrainEncounterTemplates[encounterHex.terrain] ??
@@ -1707,6 +1775,7 @@ export function runEncounter(
   const tableau = getPlayerTableau(player);
   const encounter = tableau.find((card) => card.id === request.encounterId);
   if (!encounter) throw new RulesViolation("Encounter not found");
+  addLog(LogLevel.Major, `Had encounter: ${encounter.title}`, player.id);
   const active = runRound(player, encounter, true);
   active.implicitEffects = cost;
   // apply the cost here
@@ -1736,6 +1805,7 @@ export function continueEncounter(
     active.penalties = [...active.penalties, active.nextPenalty];
     active.nextPenalty = undefined;
   }
+  addLog(LogLevel.Minor, `Continued encounter: ${active.title}`, player.id);
   runRound(player, active);
   console.log(
     `[continueEncounter] ${getField(player, "name")} ${active.id} new checks: ${active.currentSkillChecks
@@ -1760,6 +1830,11 @@ export function finishEncounter(
     active.state = "lost";
     active.nextPenalty = undefined;
   }
+  addLog(
+    LogLevel.Minor,
+    active.state === "lost" ? "Was defeated" : "Was victorious",
+    player.id,
+  );
   const effects = computeEncounterEffects(player, active);
   applyEffects(player, effects, makeNotification("Encounter Results"));
 

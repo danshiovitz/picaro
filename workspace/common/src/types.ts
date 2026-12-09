@@ -98,6 +98,7 @@ export enum PenaltyType {
   ClockSegment = "clock_segment",
 }
 export enum EffectType {
+  AddLog = "add_log",
   Gold = "gold",
   Reputation = "reputation",
   Health = "health",
@@ -214,6 +215,12 @@ export type Effect =
       clockId: string;
       amount: number;
       annotatedValue?: AnnotatedValue;
+    }
+  | {
+      type: EffectType.AddLog;
+      level: "major" | "minor" | "detail";
+      content: string;
+      source: string;
     };
 
 export enum TriggerType {

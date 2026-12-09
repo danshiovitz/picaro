@@ -49,7 +49,7 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 type Point = { x: number; y: number };
-type PanelTab = "character" | "activity" | "encyclopedia";
+type PanelTab = "character" | "activity" | "logs" | "encyclopedia";
 
 function withPlayerParam(path: string) {
   const hashIndex = path.indexOf("#");
@@ -264,7 +264,8 @@ function formatEffects(effects: Effect[]) {
           effect.type === EffectType.RefreshTableau ||
           effect.type === EffectType.CreateFaction ||
           effect.type === EffectType.MoveFaction ||
-          effect.type === EffectType.ChangeJob
+          effect.type === EffectType.ChangeJob ||
+          effect.type === EffectType.AddLog
             ? effectLabel(effect)
             : `${effect.annotatedValue?.finalValue ?? effect.amount} ${effectLabel(effect)}`,
         )
@@ -550,7 +551,14 @@ function render(
     return `<section class="summary-section ${collapsed ? "collapsed" : "expanded"}" data-encyclopedia-section="${esc(key)}"><div class="summary-section-header"><span>${esc(title)}</span><button class="summary-toggle" type="button" data-encyclopedia-toggle="${esc(key)}" aria-label="${collapsed ? "Expand" : "Collapse"} ${esc(title)}">${collapsed ? "+" : "−"}</button></div><div class="summary-section-body">${body}</div></section>`;
   }
 
-  app.innerHTML = `<div class="layout"><main><section class="top-strip"><div class="bar"><button id="minus">-</button><span id="z"></span><button id="plus">+</button><label class="map-toggle"><input type="checkbox" id="show-region-borders"/> show region borders</label><button id="fit">Fit</button><button id="snap">Snap</button></div></section><div class="map-shell"><div class="map-pane"><div id="map-scroll"><div id="map"></div><section class="tableau">${tableauData.encounters.map((encounter) => renderEncounterCard(encounter, player.skills)).join("")}</section></div></div></div></main><aside class="right-panel"><nav class="panel-tabs" role="tablist" aria-label="Side panels"><button id="character-tab" class="panel-tab active" type="button" role="tab" aria-selected="true" data-panel-tab="character">Character</button><button id="activity-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="activity">Activity</button><button id="encyclopedia-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="encyclopedia">Encyclopedia</button></nav><div class="panel-tab-panels"><section id="character-panel" class="panel-tab-panel" data-panel-content="character"><section class="character-summary"><div id="character-stats"></div></section></section><section id="activity-panel" class="panel-tab-panel activity-panel" data-panel-content="activity" hidden><div id="activity-panel-content"><div id="activity-panel-body"></div><section id="activity-actions" class="action-section"><div class="action-buttons-row"><button id="travel" class="action-button" type="button"><img src="/images/actions/boots.svg" alt=""/><span>Travel</span></button><button id="camp" class="action-button" type="button"><img src="/images/actions/campfire.svg" alt=""/><span>Camp</span></button><button id="scout" class="action-button" type="button"><img src="/images/actions/telescope.svg" alt=""/><span>Scout</span></button></div><div id="special-actions" class="special-actions"></div></section></div></section><section id="encyclopedia-panel" class="panel-tab-panel" data-panel-content="encyclopedia" hidden></section></div></aside><footer><b>Log</b><p>Bogus bottom panel: marching orders, dice results, chat, and event feed will appear here.</p></footer></div><div id="tip"></div><div id="entity-popup" class="entity-popup" hidden><div class="entity-popup-backdrop" data-entity-popup-close></div><article class="play-card entity-popup-card"><button id="entity-popup-close" class="entity-popup-close" type="button" aria-label="Close">×</button><div id="entity-popup-content" class="entity-popup-content"></div></article></div>`;
+  app.innerHTML = `<div class="layout"><main><section class="top-strip"><div class="bar"><button id="minus">-</button><span id="z"></span><button id="plus">+</button><label class="map-toggle"><input type="checkbox" id="show-region-borders"/> show region borders</label><button id="fit">Fit</button><button id="snap">Snap</button></div></section><div class="map-shell"><div class="map-pane"><div id="map-scroll"><div id="map"></div><section class="tableau">${tableauData.encounters.map((encounter) => renderEncounterCard(encounter, player.skills)).join("")}</section></div></div></div></main><aside class="right-panel"><nav class="panel-tabs" role="tablist" aria-label="Side panels"><button id="character-tab" class="panel-tab active" type="button" role="tab" aria-selected="true" data-panel-tab="character">Character</button><button id="activity-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="activity">Activity</button><button id="logs-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="logs">Logs</button><button id="encyclopedia-tab" class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="encyclopedia">Encyclopedia</button></nav><div class="panel-tab-panels"><section id="character-panel" class="panel-tab-panel" data-panel-content="character"><section class="character-summary"><div id="character-stats"></div></section></section><section id="activity-panel" class="panel-tab-panel activity-panel" data-panel-content="activity" hidden><div id="activity-panel-content"><div id="activity-panel-body"></div><section id="activity-actions" class="action-section"><div class="action-buttons-row"><button id="travel" class="action-button" type="button"><img src="/images/actions/boots.svg" alt=""/><span>Travel</span></button><button id="camp" class="action-button" type="button"><img src="/images/actions/campfire.svg" alt=""/><span>Camp</span></button><button id="scout" class="action-button" type="button"><img src="/images/actions/telescope.svg" alt=""/><span>Scout</span></button></div><div id="special-actions" class="special-actions"></div></section></div></section><section id="logs-panel" class="panel-tab-panel logs-panel" data-panel-content="logs" hidden><form id="logs-search"><label>Count <input name="count" type="number" value="100" min="1" max="1000" /></label><label>Min time <input name="minTime" type="datetime-local" /></label><label>Max time <input name="maxTime" type="datetime-local" /></label><label>Min level <select name="minLevel"><option value="">Any</option><option value="detail">Detail</option><option value="minor">Minor</option><option value="major">Major</option></select></label><label>Source <select name="source"><option value="">Any</option>${store.playerIds
+    .map((id) => {
+      const source = store.entity(id);
+      return `<option value="${esc(id)}">${esc(source?.name ?? id)}</option>`;
+    })
+    .join(
+      "",
+    )}</select></label><label>Text <input name="containsText" /></label><button type="submit">Search</button></form><div id="logs-results"></div></section><section id="encyclopedia-panel" class="panel-tab-panel" data-panel-content="encyclopedia" hidden></section></div></aside><footer><b>Recent Logs</b><div id="recent-logs">Loading…</div></footer></div><div id="tip"></div><div id="entity-popup" class="entity-popup" hidden><div class="entity-popup-backdrop" data-entity-popup-close></div><article class="play-card entity-popup-card"><button id="entity-popup-close" class="entity-popup-close" type="button" aria-label="Close">×</button><div id="entity-popup-content" class="entity-popup-content"></div></article></div>`;
   const map = document.querySelector("#map") as HTMLElement;
   const mapScroll = document.querySelector("#map-scroll") as HTMLElement;
   const tip = document.querySelector("#tip") as HTMLElement;
@@ -570,6 +578,132 @@ function render(
   const encyclopediaPanel = document.querySelector(
     "#encyclopedia-panel",
   ) as HTMLElement;
+  const recentLogsEl = document.querySelector("#recent-logs") as HTMLElement;
+  const logsResultsEl = document.querySelector("#logs-results") as HTMLElement;
+  const logsSearch = document.querySelector("#logs-search") as HTMLFormElement;
+  type ClientLogLine = {
+    id: number;
+    timestamp: number;
+    level: "major" | "minor" | "detail";
+    content: string;
+    source: string;
+  };
+  function logQuery(
+    extra: { count?: number; maxId?: number; minId?: number } = {},
+  ) {
+    const params = new URLSearchParams();
+    params.set("count", String(extra.count ?? 100));
+    for (const name of [
+      "minTime",
+      "maxTime",
+      "minLevel",
+      "source",
+      "containsText",
+    ]) {
+      const value = (
+        logsSearch.elements.namedItem(name) as
+          HTMLInputElement | HTMLSelectElement
+      )?.value;
+      if (value)
+        params.set(
+          name,
+          name.endsWith("Time") ? String(new Date(value).getTime()) : value,
+        );
+    }
+    if (extra.maxId !== undefined) params.set("maxId", String(extra.maxId));
+    if (extra.minId !== undefined) params.set("minId", String(extra.minId));
+    return params;
+  }
+
+  function formatLogTimestamp(timestamp: number) {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const isToday =
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate();
+    return isToday ? date.toLocaleTimeString() : date.toLocaleString();
+  }
+
+  function renderLogLines(
+    lines: ClientLogLine[],
+    target: HTMLElement,
+    paged = false,
+  ) {
+    target.innerHTML = lines.length
+      ? `<ul class="log-list">${lines
+          .map((line) => {
+            const source = store.entity(line.source);
+            const sourceName = source?.name ?? line.source;
+            const sourceHtml =
+              source?.schemaId === "player"
+                ? `<a href="#" class="encyclopedia-link" data-log-source-id="${esc(source.id)}">${esc(sourceName)}</a>`
+                : esc(sourceName);
+            return `<li class="log-line log-${esc(line.level)}"><time>${esc(formatLogTimestamp(line.timestamp))}</time> <b>${sourceHtml}</b> ${esc(line.content)}</li>`;
+          })
+          .join(
+            "",
+          )}</ul>${paged ? `<div class="log-pages">${lines.length ? `<a href="#" data-log-page="newer"${lines[0].id === 1 ? " class=disabled" : ""}>Newer</a> <a href="#" data-log-page="older">Older</a>` : ""}</div>` : ""}`
+      : `<p class="encyclopedia-empty">None</p>`;
+    target
+      .querySelectorAll<HTMLAnchorElement>("[data-log-source-id]")
+      .forEach((link) =>
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          encyclopediaSelectedEntityId = link.dataset.logSourceId ?? null;
+          encyclopediaSelectedClockId = null;
+          setActivePanelTab("encyclopedia");
+          renderEncyclopediaPanel();
+        }),
+      );
+    if (paged)
+      target
+        .querySelectorAll<HTMLAnchorElement>("[data-log-page]")
+        .forEach((link) =>
+          link.addEventListener("click", (event) => {
+            event.preventDefault();
+            const direction = link.dataset.logPage;
+            if (direction === "older" && lines.length)
+              void loadLogs(true, { maxId: lines[lines.length - 1].id - 1 });
+            if (direction === "newer" && lines.length)
+              void loadLogs(true, { minId: lines[0].id + 1 });
+          }),
+        );
+  }
+
+  async function loadRecentLogs() {
+    try {
+      renderLogLines(
+        await apiJson<ClientLogLine[]>("/api/logs?count=5"),
+        recentLogsEl,
+      );
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  async function loadLogs(
+    paged = false,
+    page: { maxId?: number; minId?: number } = {},
+  ) {
+    const params = logQuery({ count: 100, ...page });
+    try {
+      renderLogLines(
+        await apiJson<ClientLogLine[]>(`/api/logs?${params}`),
+        logsResultsEl,
+        paged,
+      );
+    } catch (error) {
+      logsResultsEl.textContent = String(error);
+    }
+  }
+
+  logsSearch.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void loadLogs();
+  });
+  void loadRecentLogs();
+  window.setInterval(() => void loadRecentLogs(), 2000);
   const tableauEl = document.querySelector(".tableau") as HTMLElement;
   const zoomLabel = document.querySelector("#z") as HTMLElement | null;
   const panelTabs = [
@@ -672,6 +806,7 @@ function render(
     panelContents.forEach((panel) => {
       panel.hidden = panel.dataset.panelContent !== tab;
     });
+    if (tab === "logs") void loadLogs();
   }
 
   panelTabs.forEach((button) => {

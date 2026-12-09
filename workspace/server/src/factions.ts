@@ -7,6 +7,7 @@ import { createEntity, getField, setField } from "./entity.js";
 import { getApiState, moveToken, registerFunction } from "./data.js";
 import { FunctionParamType, FunctionType, PlayerEntity } from "./types.js";
 import { adjustClockSegment } from "./commands.js";
+import { addLog, LogLevel } from "./log.js";
 import { CityEntity, Clock, ClockSegmentFillType, Hex } from "./types.js";
 
 export type FactionEntity = EntityOf<"faction">;
@@ -149,6 +150,11 @@ function warlordInitialize(
     data.armyDestinations[armyId] = getField(city, "location");
   });
   writeWarlordData(faction, data);
+  addLog(
+    LogLevel.Major,
+    `${faction.name} (level ${getField(faction, "level")}) begins in hex ${startHex.name}`,
+    faction.id,
+  );
   return dirtyEntityIds;
 }
 
@@ -195,13 +201,14 @@ function startWarlordSiege(
   faction: FactionEntity,
   army: FactionAgentEntity,
   data: WarlordData,
-) {
+): CityEntity | undefined {
   const state = getApiState();
   const location = getField(army, "location");
   const city = state.entities
     .getBySchema<CityEntity>("city")
     .find((entry) => getField(entry, "location") === location);
   if (!city || data.armySieges[army.id]) return;
+
   const clock = {
     id: randomUUID(),
     name: `Siege on ${city.name}`,
@@ -214,6 +221,7 @@ function startWarlordSiege(
   } satisfies Clock;
   state.clocks.push(clock);
   data.armySieges[army.id] = { cityId: city.id, clockId: clock.id };
+  return city;
 }
 
 function completeWarlordSiege(clock: Clock) {
@@ -294,6 +302,7 @@ function warlordAct(faction: FactionEntity): string[] {
     }
 
     const currentLocation = getField(army, "location");
+    let siegeStarted: CityEntity | undefined;
     if (currentLocation === destination) {
       const siege = data.armySieges[army.id];
       if (siege) {
@@ -301,14 +310,24 @@ function warlordAct(faction: FactionEntity): string[] {
         const clock = state.clocks.find((entry) => entry.id === siege.clockId);
         if (clock) adjustClockSegment(clock.id, 1);
       } else {
-        startWarlordSiege(faction, army, data);
+        siegeStarted = startWarlordSiege(faction, army, data);
       }
     } else {
       dirtyEntityIds.push(
         ...moveArmyTowardsDestination(faction, army, destination),
       );
       if (getField(army, "location") === destination)
-        startWarlordSiege(faction, army, data);
+        siegeStarted = startWarlordSiege(faction, army, data);
+    }
+    const newLocation = getField(army, "location");
+    if (newLocation !== currentLocation || siegeStarted) {
+      addLog(
+        LogLevel.Major,
+        siegeStarted
+          ? `Dark Army moves to hex ${newLocation} and besieges ${siegeStarted.name}`
+          : `Dark Army moves to hex ${newLocation}`,
+        faction.id,
+      );
     }
   }
 

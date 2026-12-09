@@ -34,6 +34,8 @@ footer {
 }
 
 main {
+  grid-column: 1;
+  grid-row: 1;
   position: relative;
   overflow: hidden;
   display: grid;
@@ -185,6 +187,35 @@ button {
   height: 16px;
   margin-left: 6px;
   vertical-align: middle;
+}
+
+.logs-panel label {
+  display: block;
+  margin: 6px 0;
+}
+
+.log-list {
+  list-style: none;
+  padding: 0;
+}
+
+.log-line {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.log-line time {
+  color: #765;
+}
+
+.log-major {
+  font-weight: 700;
+}
+
+.log-pages {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
 }
 
 .encounter-ranks {
@@ -499,6 +530,8 @@ button {
 }
 
 .right-panel {
+  grid-column: 2;
+  grid-row: 1 / 3;
   gap: 12px;
   display: flex;
   flex-direction: column;
@@ -1263,7 +1296,8 @@ aside {
 }
 
 footer {
-  grid-column: 1 / 3;
+  grid-column: 1;
+  grid-row: 2;
   padding: 12px;
 }
 

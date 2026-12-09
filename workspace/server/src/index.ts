@@ -47,6 +47,7 @@ import {
 } from "./commands.js";
 import { initFactionFunctions } from "./factions.js";
 import { makeSelection } from "./selection.js";
+import { getLogs, LogLevel } from "./log.js";
 
 const defaultGenerator: MapGeneratorName =
   process.env["MAP_GENERATOR"] === "allRandom" ||
@@ -242,6 +243,27 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && path === "/api/game")
       return sendJson(res, 200, getGame());
+    if (req.method === "GET" && path === "/api/logs") {
+      const numberParam = (name: string) => {
+        const value = url.searchParams.get(name);
+        return value === null || value === "" ? undefined : Number(value);
+      };
+      const minLevel = url.searchParams.get("minLevel") as LogLevel | null;
+      return sendJson(
+        res,
+        200,
+        getLogs({
+          count: numberParam("count"),
+          maxId: numberParam("maxId"),
+          minId: numberParam("minId"),
+          maxTime: numberParam("maxTime"),
+          minTime: numberParam("minTime"),
+          minLevel: minLevel || undefined,
+          source: url.searchParams.get("source") || undefined,
+          containsText: url.searchParams.get("containsText") || undefined,
+        }),
+      );
+    }
 
     const itemMatch = path.match(/^\/api\/items\/([^/]+)$/);
     if (itemMatch && req.method === "GET") {
