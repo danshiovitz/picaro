@@ -1775,7 +1775,15 @@ export function runEncounter(
   const tableau = getPlayerTableau(player);
   const encounter = tableau.find((card) => card.id === request.encounterId);
   if (!encounter) throw new RulesViolation("Encounter not found");
-  addLog(LogLevel.Major, `Had encounter: ${encounter.title}`, player.id);
+  if (encounter.disguise) {
+    addLog(
+      LogLevel.Major,
+      `Had encounter: ${encounter.disguise.title} -> ${encounter.title}`,
+      player.id,
+    );
+  } else {
+    addLog(LogLevel.Major, `Had encounter: ${encounter.title}`, player.id);
+  }
   const active = runRound(player, encounter, true);
   active.implicitEffects = cost;
   // apply the cost here

@@ -99,6 +99,12 @@ export function sharedHexEdge(
   return [shared[0], shared[1]];
 }
 
+export function hexIndexByCoord<T extends HexLike>(hexes: T[]) {
+  return new Map(
+    hexes.map((hex, index) => [`${hex.q},${hex.r}`, index] as const),
+  );
+}
+
 export function getNeighborIndexes(
   hexes: HexLike[],
   indexByCoord: Map<string, number>,
